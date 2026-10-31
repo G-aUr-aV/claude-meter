@@ -1,0 +1,23 @@
+services:
+  claude-meter:
+    build: .
+    image: claude-meter:latest
+    container_name: claude-meter
+    restart: unless-stopped
+    ports:
+      # Bound to localhost: the dashboard shows your prompts and project names.
+      - "127.0.0.1:${METER_PORT:-8787}:8787"
+    environment:
+      POLL_SECONDS: ${POLL_SECONDS:-15}
+      PRICING_REFRESH_HOURS: ${PRICING_REFRESH_HOURS:-24}
+      TZ: ${TZ:-UTC}
+      # PRICING_OVERRIDES: /config/pricing-overrides.json
+    volumes:
+      # Claude Code transcripts, read-only. Set CLAUDE_DIR if you use CLAUDE_CONFIG_DIR.
+      - ${CLAUDE_DIR:-${HOME}/.claude}/projects:/data/claude/projects:ro
+      # The index and checkpoints. Keeps history even after Claude Code prunes old transcripts.
+      - meter-data:/var/lib/claude-meter
+      # - ./pricing-overrides.json:/config/pricing-overrides.json:ro
+
+volumes:
+  meter-data:
