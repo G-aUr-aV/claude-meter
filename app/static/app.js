@@ -58,7 +58,8 @@ const state = {
   custom: store.get('custom', null),
   project: '',
   model: '',
-  unlogged: store.get('unlogged', true),
+  // Transcript-only by default: every dollar traces to a logged API response. The tracker estimate is opt-in.
+  unlogged: store.get('include_tracker_extra', false),
   metric: store.get('metric', 'cost'),
   split: store.get('split', 'model'),
   unit: store.get('unit', 'auto'),
@@ -157,7 +158,7 @@ function projectColor(project) {
 
 function onFiltersChanged() {
   store.set('preset', state.preset);
-  store.set('unlogged', state.unlogged);
+  store.set('include_tracker_extra', state.unlogged);
   state.sessions.offset = 0;
   syncControls();
   refresh();
@@ -317,10 +318,12 @@ function renderHero() {
   $('#hero-delta').innerHTML = state.preset === 'all'
     ? (c.first_ts ? `<span class="muted">Since ${esc(fmt.fmtDay(c.first_ts))}</span>` : '')
     : deltaHtml(c.cost, ov.previous.cost, r.compare);
-  const parts = [`<span class="k">Logged calls <b>${esc(fmt.usd(c.cost - c.unlogged_cost))}</b></span>`];
+  const tip = "Claude Code's own cost tracker counts some calls it never writes to a transcript (classifiers, titles, summaries, background work). This estimate is the tracker's total minus every logged call in the same app run, per model. It can't be traced to individual responses, so it's excluded unless you turn on 'Unlogged calls'.";
+  const parts = [`<span class="k">Logged API calls <b>${esc(fmt.usd(c.cost - c.unlogged_cost))}</b></span>`];
   if (state.unlogged) {
-    parts.push(`<span class="k">Unlogged calls <b>${esc(fmt.usd(c.unlogged_cost))}</b>
-      <span class="info" data-tip="Calls Claude Code made and billed in its own cost tracker but never wrote to a transcript: permission classifiers, titles, summaries, advisor calls. Turn off 'Unlogged calls' to see transcript-only numbers.">?</span></span>`);
+    parts.push(`<span class="k">Unlogged calls (estimate) <b>${esc(fmt.usd(c.unlogged_cost))}</b> <span class="info" data-tip="${esc(tip)}">?</span></span>`);
+  } else if (ov.unlogged_available > 0.005) {
+    parts.push(`<span class="k muted">Plus about <b>${esc(fmt.usd(ov.unlogged_available))}</b> in unlogged calls, not included <span class="info" data-tip="${esc(tip)}">?</span></span>`);
   }
   if (c.fast_cost > 0) parts.push(`<span class="k">Fast mode <b>${esc(fmt.usd(c.fast_cost))}</b></span>`);
   $('#hero-split').innerHTML = parts.join('');
@@ -747,7 +750,7 @@ function renderDrawer() {
   $('#d-meta').innerHTML = chips.join('');
   $('#d-copy').addEventListener('click', () => navigator.clipboard && navigator.clipboard.writeText(d.session_id));
   const tr = d.tracker;
-  const ours = t.cost;
+  const run = d.run;
   const listCard = (title, items, fv) => `<article class="card">${listBlock(title, items, fv)}</article>`;
   $('#d-body').innerHTML = `
     <div class="mini-kpis">
@@ -756,11 +759,12 @@ function renderDrawer() {
       <div><span>Tokens</span><b>${esc(fmt.num(t.tokens))}</b></div>
       <div><span>Cache hit · saved</span><b>${esc(fmt.pct(t.cache_hit_rate))} · ${esc(fmt.usd(t.cache_savings))}</b></div>
     </div>
-    ${tr ? `<article class="card"><header class="card-head" style="margin-bottom:12px"><div><h3>Claude Code's own tracker</h3>
-      <p class="sub">What the client recorded for this session, next to this meter's total</p></div></header>
+    ${tr && run ? `<article class="card"><header class="card-head" style="margin-bottom:12px"><div><h3>Claude Code's own tracker</h3>
+      <p class="sub">The client's cost counter covers the whole app run${run.sessions > 1 ? `, which hosted ${run.sessions} sessions` : ''}, so compare it with every logged call in that run</p></div></header>
       <div class="compare">
-        <div><span>Tracker total</span><b>${esc(fmt.usd(tr.total_cost))}</b></div>
-        <div><span>This meter</span><b>${esc(fmt.usd(ours))}</b></div>
+        <div><span>Tracker, whole run</span><b>${esc(fmt.usd(run.total_cost))}</b></div>
+        <div><span>Logged calls in the run</span><b>${esc(fmt.usd(run.logged_cost))}</b></div>
+        <div><span>Gap (unlogged estimate)</span><b>${esc(fmt.usd(run.unlogged_cost))}</b></div>
         <div><span>Lines changed</span><b>+${esc(fmt.int(tr.lines_added || 0))} / −${esc(fmt.int(tr.lines_removed || 0))}</b></div>
         <div><span>API time</span><b>${esc(fmt.duration(tr.api_ms))}</b></div>
         <div><span>Subagent spend</span><b>${esc(fmt.usd(t.subagent_cost))}</b></div>

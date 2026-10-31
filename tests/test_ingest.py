@@ -98,6 +98,31 @@ def test_tracker_gap_becomes_unlogged_spend(env, ingestor):
     assert total == pytest.approx(logged_cost + side_cost)
 
 
+def test_tracker_shared_by_sessions_in_one_process_is_counted_once(env, ingestor):
+    # One app process hosts two sessions; its single cumulative counter is written into both transcripts.
+    projects, _ = env
+    a_cost = (2 * 4 + 100 * 20) / 1e6
+    b_cost = (2 * 4 + 300 * 20) / 1e6
+    side = (1000 * 1) / 1e6
+    opus = lambda inp, out, c: {"inputTokens": inp, "outputTokens": out, "costUSD": c}  # noqa: E731
+    write(projects / "p" / "A.jsonl", [
+        assistant("A", "m1", 1, out=100),
+        tracker("A", 0, a_cost, {"claude-opus-5-5": opus(2, 100, a_cost)}),
+    ])
+    write(projects / "p" / "B.jsonl", [
+        assistant("B", "m2", 5, out=300),
+        tracker("B", 0, a_cost + b_cost + side, {
+            "claude-opus-5-5": opus(4, 400, a_cost + b_cost),
+            "claude-haiku-4-5": {"inputTokens": 1000, "outputTokens": 0, "costUSD": side},
+        }),
+    ])
+    ingestor.run_cycle()
+    unl = rows(ingestor, "kind = 'unlogged'")
+    assert [(r["price_model"], r["input"]) for r in unl] == [("claude-haiku-4-5", 1000)]
+    total = ingestor.conn.execute("SELECT SUM(cost) FROM messages").fetchone()[0]
+    assert total == pytest.approx(a_cost + b_cost + side)
+
+
 def test_unlogged_cache_write_ttl_is_inferred_from_tracker_cost(env, ingestor):
     projects, _ = env
     gap_cost = 1_000_000 * 8 / 1e6  # one million cache-write tokens priced at the 1h rate

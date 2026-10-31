@@ -13,18 +13,20 @@ open http://localhost:8787
 ## What you get
 
 - **API-equivalent spend** for any range (today, 7/30/90 days, month/year to date, all time, custom), with the
-  change against the previous period of the same length.
+  change against the previous period of the same length. Every dollar traces to a logged API response; an
+  estimate of unlogged background calls is shown beside it and can be included.
 - **Spend over time** stacked by model, token type or project, hourly to monthly, with a table view.
 - **Where the money goes**: share of tokens versus share of cost for input, output, cache writes and cache reads,
   the effective $/MTok of each, and what the same work would have cost without prompt caching.
 - **5-hour window**: the current subscription window, its burn rate, projected spend by reset, and how it compares
   to your typical heavy window.
 - **This month**: cumulative spend against your plan price or a budget, with a month-end projection, plus a
-  "plan value" multiple (API price of the month ÷ what you pay).
+  "plan value" multiple (API price of the month ÷ what you pay). Plans: Pro, Max 5×/20×, Team standard seat
+  ($20 annual or $25 monthly), Team premium seat, or a custom price.
 - **Models, projects, subagents, skills, MCP servers, effort levels and tool calls**, each with cost attached.
 - **When you work**: weekday × hour heat map and a 12-month calendar, in your browser's timezone.
 - **Sessions**: searchable and sortable, with a detail drawer showing spend over the session, subagents, tools, the
-  first prompt, and Claude Code's own tracker total next to this meter's total.
+  first prompt, and Claude Code's own tracker for the app run next to every logged call in that run.
 - **Pricing & plan**: the live price table, a one-click refresh, and your plan/budget settings.
 - **System**: index health, checkpoints, sources, errors.
 
@@ -45,7 +47,8 @@ blocks) and fixes the places where that approach drifts from what the API would 
 | Prompt-size tiers | When a request's prompt (input + cache writes + cache reads) crosses a tier (Haiku 5.5 above 100K), **every** token class, output included, moves to the higher rate, as Anthropic bills it. |
 | Fast mode, US-only inference | `usage.speed = "fast"` and `inference_geo = "us"` apply their per-model multipliers. Web search adds $10 per 1,000. |
 | Resumed sessions | Copied history counts once, and each message belongs to the run that billed it. |
-| **Unlogged calls** | Claude Code makes API calls it never writes to a transcript (permission classifiers, titles, summaries, advisor calls), but its own cost tracker (`cost-state` lines) records them. The meter turns the gap between the tracker and the transcript into "unlogged" spend, per model and per tracker interval, priced at the same rates. On real data this is about 18% of the total, and the reconciled total matches Claude Code's tracker to the cent in 166 of 170 fully tracked sessions. Toggle it off in the filter bar to see transcript-only numbers. |
+| **Unlogged calls** (off by default) | Claude Code makes some API calls it never writes to a transcript (classifiers, titles, summaries, background work), but its own cost tracker (`cost-state` lines) counts them. The tracker is **one cumulative counter per app process**, and a process can write it into several sessions (resume, fork, `/clear`), so the estimate is computed per process run: the tracker's per-model delta minus every logged call in that run, priced at the same rates. It can't be traced to individual responses, so the headline is transcript-only unless you turn on "Unlogged calls"; the estimate is always shown beside it. |
+| Independent check | In sessions with no background calls, the transcript-only total equals Claude Code's tracker to the cent, which validates the per-response math (dedup, TTL rates, cache-read rates). |
 
 Prices come from LiteLLM's `model_prices_and_context_window.json`, refreshed every 24 hours. A snapshot fetched on
 2026-10-31 ships in the image (`app/data/pricing_snapshot.json`) along with a fallback table transcribed from
@@ -53,6 +56,12 @@ Prices come from LiteLLM's `model_prices_and_context_window.json`, refreshed eve
 lists, so it works fully offline. When the effective price table changes, every stored row is re-priced.
 
 All figures are Anthropic first-party API list prices before any negotiated discount, tax, or Batch API discount.
+They price the requests Claude Code actually made. Claude Code writes the main conversation to the 1-hour cache
+(2× input, versus 1.25× for 5-minute writes); a setup that cached for 5 minutes would pay less per write but
+re-write more often after idle gaps.
+
+The transcript-only total is a lower bound: some older subagent transcripts never logged their final output count,
+and side calls (classifiers, titles) never appear. Both show up in the unlogged estimate.
 
 ## How incremental reading works
 

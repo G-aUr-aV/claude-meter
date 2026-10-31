@@ -65,8 +65,8 @@
     </div>
     <label class="select"><span>Project</span><select id="f-project"><option value="">All projects</option></select></label>
     <label class="select"><span>Model</span><select id="f-model"><option value="">All models</option></select></label>
-    <label class="toggle" title="Spend Claude Code's own cost tracker recorded but that never reached the transcripts (classifier, title, summarization, advisor calls)">
-      <input type="checkbox" id="f-unlogged" checked>
+    <label class="toggle" title="Add an estimate of calls Claude Code's own cost tracker counted but never wrote to a transcript. Off: every dollar traces to a logged API response.">
+      <input type="checkbox" id="f-unlogged">
       <span class="track"><span class="thumb"></span></span>
       <span>Unlogged calls</span>
     </label>
@@ -304,7 +304,7 @@
             <li><b>Prompt-size tiers</b> (e.g. Claude Haiku 5.5 above 100K tokens) apply to the whole request, output included, once input plus cache reads and writes cross the threshold.</li>
             <li><b>Fast mode</b> and <b>US-only inference</b> multiply every token class. Web search adds $10 per 1,000 searches.</li>
             <li><b>Duplicate log lines</b> for one response are merged by taking the largest value of each counter, because early streaming lines carry partial usage.</li>
-            <li><b>Unlogged calls</b> are the gap between Claude Code's own cost tracker and the transcript, per model and per tracker interval, priced at the rates below.</li>
+            <li><b>Unlogged calls</b> (off by default) estimate calls Claude Code's own cost tracker counted but never wrote to a transcript. The tracker is one counter per app process, so the estimate is the tracker minus every logged call in that same run, per model, priced at the rates below.</li>
           </ul>
         </article>
         <article class="card span-12">

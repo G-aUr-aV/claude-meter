@@ -180,6 +180,9 @@ def _aggregate(conn: sqlite3.Connection, f: Filters) -> dict[str, Any]:
 def overview(conn: sqlite3.Connection, f: Filters) -> dict[str, Any]:
     start, end = f.bounds(conn)
     cur = _aggregate(conn, replace(f, start=start, end=end))
+    # Shown beside the headline even when excluded, so the estimate is never hidden.
+    unlogged_available = cur["unlogged_cost"] if f.unlogged else \
+        _aggregate(conn, replace(f, start=start, end=end, unlogged=True))["unlogged_cost"]
     span = end - start
     prev = _aggregate(conn, replace(f, start=start - span, end=start))
 
@@ -204,7 +207,7 @@ def overview(conn: sqlite3.Connection, f: Filters) -> dict[str, Any]:
     unpriced = [r[0] for r in conn.execute(
         f"SELECT DISTINCT model FROM messages WHERE {where} AND priced = 0 AND kind = 'logged'", args)]
     return {
-        "start": start, "end": end, "current": cur, "previous": prev,
+        "start": start, "end": end, "current": cur, "previous": prev, "unlogged_available": unlogged_available,
         "daily": {"days": days, "cost": daily},
         "active_days": len(active),
         "avg_per_active_day": sum(active) / len(active) if active else 0.0,
@@ -521,6 +524,23 @@ def session_detail(conn: sqlite3.Connection, sid: str, slots: dict[str, int]) ->
         "SELECT name, COUNT(*) calls FROM tool_uses WHERE session_id = ? GROUP BY name ORDER BY calls DESC LIMIT 20", (sid,))]
     tracker = conn.execute("SELECT * FROM tracker_snapshots WHERE session_id = ? ORDER BY total_cost DESC LIMIT 1",
                            (sid,)).fetchone()
+    run = None
+    if tracker:
+        # The tracker counts the whole app process, which can host several sessions.
+        st = tracker["start_time"]
+        snaps = conn.execute("SELECT session_id, MAX(total_cost) total, MAX(snapshot_ts) last FROM tracker_snapshots "
+                             "WHERE start_time = ? GROUP BY session_id", (st,)).fetchall()
+        members = [r["session_id"] for r in snaps]
+        last = max((r["last"] or st) for r in snaps)
+        ph = ",".join("?" * len(members))
+        logged_in_run = conn.execute(
+            f"SELECT COALESCE(SUM(m.cost), 0) FROM messages m WHERE m.kind = 'logged' AND m.ts >= ? AND m.ts <= ? "
+            f"AND EXISTS (SELECT 1 FROM message_sessions ms WHERE ms.key = m.key AND ms.session_id IN ({ph}))",
+            [st, last, *members]).fetchone()[0]
+        unlogged_in_run = conn.execute("SELECT COALESCE(SUM(cost), 0) FROM messages WHERE kind = 'unlogged' AND key LIKE ?",
+                                       (f"unlogged:{st}:%",)).fetchone()[0]
+        run = {"total_cost": max(r["total"] for r in snaps), "sessions": len(members), "start_time": st,
+               "logged_cost": logged_in_run, "unlogged_cost": unlogged_in_run}
     m = dict(meta) if meta else {}
     return {
         "session_id": sid,
@@ -532,6 +552,7 @@ def session_detail(conn: sqlite3.Connection, sid: str, slots: dict[str, int]) ->
         "tracker": {"total_cost": tracker["total_cost"], "api_ms": tracker["api_ms"],
                     "lines_added": tracker["lines_added"], "lines_removed": tracker["lines_removed"],
                     "start_time": tracker["start_time"]} if tracker else None,
+        "run": run,
     }
 
 

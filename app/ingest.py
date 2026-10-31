@@ -11,8 +11,8 @@ Correctness notes, learned from the logs themselves:
     so duplicates merge by taking the max of every counter rather than keeping the first line.
   * Resumed sessions copy history into new files; the (message.id, requestId) key dedups them.
   * Transcripts don't record every API call Claude Code makes (classifiers, titles, summaries…).
-    Claude Code's own tracker (`cost-state` lines) does, cumulatively per process run. `reconcile`
-    turns the gap between the two into kind='unlogged' rows.
+    Claude Code's own tracker (`cost-state` lines) does, as one cumulative counter per app process that
+    can be written into several sessions. `reconcile_runs` turns the per-run gap into kind='unlogged' rows.
 """
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ MAX_PROMPT_LINE = 256 * 1024
 SKIP_DIRS = {"tool-results", "memory", "scripts"}
 TS_RE = re.compile(rb'"timestamp":"([0-9T:.\-]+Z)"')
 TOKEN_COLS = ("input", "output", "cache_write_5m", "cache_write_1h", "cache_read", "web_search")
+RECONCILE_VERSION = 2  # 2: per app-process run (v1 reconciled per session and double-counted shared runs)
 
 
 def parse_ts(value: Any) -> int | None:
@@ -242,6 +243,11 @@ class Ingestor:
         }
         self.pricebook = self._load_pricebook()
         self._sync_pricing()
+        if db.get_meta(self.conn, "reconcile_version") != RECONCILE_VERSION:
+            with self.lock:
+                self.reconcile_all()
+                db.set_meta(self.conn, "reconcile_version", RECONCILE_VERSION)
+                self._bump()
 
     # ------------------------------------------------------------------ lifecycle
 
@@ -349,8 +355,7 @@ class Ingestor:
         if updates:
             sets = ", ".join(f"{c} = ?" for c in self._cost_columns("x", Usage(), None, None))
             self.conn.executemany(f"UPDATE messages SET {sets} WHERE id = ?", updates)
-        sessions = [r[0] for r in self.conn.execute("SELECT DISTINCT session_id FROM tracker_snapshots")]
-        self.reconcile(sessions)
+        self.reconcile_all()
         self.assign_model_slots()
         self._bump()
 
@@ -602,58 +607,80 @@ class Ingestor:
     # ------------------------------------------------------------------ reconciliation
 
     def reconcile(self, session_ids: Iterable[str]) -> None:
-        """Rebuild kind='unlogged' rows for sessions from Claude Code's tracker snapshots.
+        """Rebuild unlogged rows for every tracker run these sessions wrote snapshots for."""
+        sids = list(set(session_ids))
+        starts: set[int] = set()
+        for i in range(0, len(sids), 400):
+            chunk = sids[i:i + 400]
+            starts |= {r[0] for r in self.conn.execute(
+                f"SELECT DISTINCT start_time FROM tracker_snapshots WHERE session_id IN ({','.join('?' * len(chunk))})",
+                chunk)}
+        self.reconcile_runs(starts)
 
-        Snapshots are cumulative within one run (same startTime). For each step between consecutive
-        snapshots, the tracker's per-model token delta minus what the transcript logged in that time
-        window is spend the transcript never recorded. It is priced with our own rates (tokens are the
-        fact; prices are ours) and spread over the window's hours in proportion to logged spend, so the
-        time charts stay honest. The first window is open-ended to the left, which can only under-count.
+    def reconcile_all(self) -> None:
+        with self.conn:
+            self.conn.execute("DELETE FROM messages WHERE kind = 'unlogged'")
+        self.reconcile_runs([r[0] for r in self.conn.execute("SELECT DISTINCT start_time FROM tracker_snapshots")])
+
+    def reconcile_runs(self, starts: Iterable[int]) -> None:
+        """Turn the gap between Claude Code's cost tracker and the transcripts into kind='unlogged' rows.
+
+        The tracker (`cost-state` lines) is ONE cumulative counter per app process, identified by its
+        startTime, and a process writes it into every session it hosts (resume, fork, /clear). So the unit of
+        reconciliation is the run, never the session: between consecutive readings of the counter, the
+        per-model token delta minus what all of the run's sessions logged in that window is spend no
+        transcript recorded. It is priced at our rates (tokens are the fact, prices are ours) and spread over
+        the run's sessions and hours in proportion to their logged spend.
         """
         c = self.conn
         with c:
-            for sid in session_ids:
-                c.execute("DELETE FROM messages WHERE kind = 'unlogged' AND session_id = ?", (sid,))
-                snaps = c.execute(
-                    "SELECT start_time, total_cost, snapshot_ts, model_usage FROM tracker_snapshots "
-                    "WHERE session_id = ? ORDER BY start_time, total_cost", (sid,)).fetchall()
+            for st in starts:
+                c.execute("DELETE FROM messages WHERE kind = 'unlogged' AND key LIKE ?", (f"unlogged:{st}:%",))
+                snaps = c.execute("SELECT session_id, total_cost, snapshot_ts, model_usage FROM tracker_snapshots "
+                                  "WHERE start_time = ? ORDER BY total_cost", (st,)).fetchall()
                 if not snaps:
                     continue
-                proj = c.execute(f"SELECT m.project, m.cwd {self._MEMBER} AND m.kind = 'logged' "
-                                 f"GROUP BY m.project ORDER BY COUNT(*) DESC LIMIT 1", (sid,)).fetchone()
-                records = []
-                runs: dict[int, list] = {}
-                for s in snaps:
-                    runs.setdefault(s["start_time"], []).append(s)
-                for start_time, run in runs.items():
-                    prev_usage: dict[str, dict[str, float]] = {}
-                    lo = None  # first window: everything up to the first snapshot
-                    for idx, snap in enumerate(run):
-                        usage = json.loads(snap["model_usage"] or "{}")
-                        hi = snap["snapshot_ts"] or (lo or start_time)
-                        if lo is not None and hi < lo:
-                            hi = lo
-                        records += self._unlogged_for_window(sid, start_time, idx, lo, hi, usage, prev_usage, proj)
-                        prev_usage, lo = usage, hi
+                members = sorted({s["session_id"] for s in snaps})
+                projects: dict[str, tuple] = {}
+                for sid in members:
+                    p = c.execute("SELECT m.project, m.cwd FROM messages m JOIN message_sessions ms ON ms.key = m.key "
+                                  "WHERE ms.session_id = ? AND m.kind = 'logged' GROUP BY m.project "
+                                  "ORDER BY COUNT(*) DESC LIMIT 1", (sid,)).fetchone()
+                    projects[sid] = (p["project"], p["cwd"]) if p else (None, None)
+                records: list[dict[str, Any]] = []
+                prev_usage: dict[str, dict[str, float]] = {}
+                lo = st - 1  # the counter starts at zero when the process starts
+                for idx, snap in enumerate(snaps):
+                    usage = json.loads(snap["model_usage"] or "{}")
+                    hi = max(snap["snapshot_ts"] or lo, lo)
+                    records += self._unlogged_for_window(st, idx, members, snap["session_id"], lo, hi, usage,
+                                                         prev_usage, projects)
+                    prev_usage, lo = usage, hi
                 if records:
                     cols = list(records[0])
                     c.executemany(f"INSERT OR REPLACE INTO messages ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
                                   [tuple(r.values()) for r in records])
 
-    # Messages that appear in a session's transcripts, whichever session owns the deduplicated row.
-    _MEMBER = "FROM messages m JOIN message_sessions ms ON ms.key = m.key AND ms.session_id = ? WHERE 1=1"
+    def _in_run(self, members: list[str]) -> str:
+        """Logged messages that appear in any of the run's transcripts, whichever session owns the row."""
+        ph = ",".join("?" * len(members))
+        return f"EXISTS (SELECT 1 FROM message_sessions ms WHERE ms.key = m.key AND ms.session_id IN ({ph}))"
 
-    def _unlogged_for_window(self, sid: str, start_time: int, idx: int, lo: int | None, hi: int,
-                             usage: dict, prev_usage: dict, proj) -> list[dict[str, Any]]:
+    def _unlogged_for_window(self, st: int, idx: int, members: list[str], writer: str, lo: int, hi: int,
+                             usage: dict, prev_usage: dict, projects: dict[str, tuple]) -> list[dict[str, Any]]:
         c = self.conn
-        where = self._MEMBER + " AND m.kind = 'logged' AND m.ts <= ?" + (" AND m.ts > ?" if lo is not None else "")
-        args = (sid, hi, lo) if lo is not None else (sid, hi)
+        ph = ",".join("?" * len(members))
+        args = [lo, hi, *members]
         logged = {r["price_model"]: r for r in c.execute(
             f"SELECT m.price_model, SUM(m.input) input, SUM(m.output) output, SUM(m.cache_write_5m) cw5, "
             f"SUM(m.cache_write_1h) cw1h, SUM(m.cache_read) cache_read, SUM(m.web_search) web_search, "
-            f"SUM(m.cost) cost {where} GROUP BY m.price_model", args)}
-        hours = c.execute(f"SELECT m.ts / 3600000 AS h, SUM(m.cost) w {where} GROUP BY h", args).fetchall()
-        total_w = sum(r["w"] or 0 for r in hours)
+            f"SUM(m.cost) cost FROM messages m WHERE m.kind = 'logged' AND m.ts > ? AND m.ts <= ? "
+            f"AND {self._in_run(members)} GROUP BY m.price_model", args)}
+        weights = c.execute(
+            f"SELECT ms.session_id sid, m.ts / 3600000 AS h, SUM(m.cost) w FROM messages m "
+            f"JOIN message_sessions ms ON ms.key = m.key WHERE m.kind = 'logged' AND m.ts > ? AND m.ts <= ? "
+            f"AND ms.session_id IN ({ph}) GROUP BY sid, h", args).fetchall()
+        total_w = sum(r["w"] or 0 for r in weights)
         out = []
         for raw_model, mu in usage.items():
             before = prev_usage.get(raw_model, {})
@@ -663,31 +690,35 @@ class Ingestor:
 
             pm = self.pricebook.canonical(raw_model) or raw_model
             lg = logged.get(pm)
-            lcw5, lcw1h = (lg["cw5"] or 0, lg["cw1h"] or 0) if lg else (0, 0)
+
+            def logged_of(col: str) -> int:
+                return (lg[col] or 0) if lg else 0
+
             gap = {
-                "input": delta("inputTokens") - (lg["input"] or 0 if lg else 0),
-                "output": delta("outputTokens") - (lg["output"] or 0 if lg else 0),
-                "cache_read": delta("cacheReadInputTokens") - (lg["cache_read"] or 0 if lg else 0),
-                "cache_write": delta("cacheCreationInputTokens") - (lcw5 + lcw1h),
-                "web_search": delta("webSearchRequests") - (lg["web_search"] or 0 if lg else 0),
+                "input": delta("inputTokens") - logged_of("input"),
+                "output": delta("outputTokens") - logged_of("output"),
+                "cache_read": delta("cacheReadInputTokens") - logged_of("cache_read"),
+                "cache_write": delta("cacheCreationInputTokens") - logged_of("cw5") - logged_of("cw1h"),
+                "web_search": delta("webSearchRequests") - logged_of("web_search"),
             }
             gap = {k: max(0, v) for k, v in gap.items()}
             if not any(gap.values()):
                 continue
-            share_1h = self._infer_share_1h(sid, pm, gap, mu, before, lg)
-            slices = [(r["h"], (r["w"] or 0) / total_w) for r in hours] if total_w else [(hi // 3600000, 1.0)]
-            for h, frac in slices:
+            share_1h = self._infer_share_1h(pm, gap, mu, before, lg, members)
+            slices = ([(r["sid"], r["h"], (r["w"] or 0) / total_w) for r in weights] if total_w
+                      else [(writer, hi // 3600000, 1.0)])
+            for sid, h, frac in slices:
                 cw = gap["cache_write"] * frac
                 u = Usage(input=round(gap["input"] * frac), output=round(gap["output"] * frac),
                           cache_write_5m=round(cw * (1 - share_1h)), cache_write_1h=round(cw * share_1h),
                           cache_read=round(gap["cache_read"] * frac), web_search=round(gap["web_search"] * frac))
                 if not (u.input or u.output or u.cache_write_5m or u.cache_write_1h or u.cache_read or u.web_search):
                     continue
-                ts = min(max(h * 3600000 + 1_800_000, lo or 0), hi) if hi else h * 3600000
+                project, cwd = projects.get(sid, (None, None))
                 rec: dict[str, Any] = {
-                    "key": f"unlogged:{sid}:{start_time}:{idx}:{raw_model}:{h}", "kind": "unlogged", "ts": ts,
-                    "session_id": sid, "project": proj["project"] if proj else None,
-                    "cwd": proj["cwd"] if proj else None, "model": raw_model,
+                    "key": f"unlogged:{st}:{idx}:{raw_model}:{sid}:{h}", "kind": "unlogged",
+                    "ts": min(max(h * 3600000 + 1_800_000, lo + 1), hi), "session_id": sid,
+                    "project": project, "cwd": cwd, "model": raw_model,
                     "input": u.input, "output": u.output, "cache_write_5m": u.cache_write_5m,
                     "cache_write_1h": u.cache_write_1h, "cache_read": u.cache_read, "web_search": u.web_search,
                 }
@@ -696,10 +727,10 @@ class Ingestor:
                 out.append(rec)
         return out
 
-    def _infer_share_1h(self, sid: str, pm: str, gap: dict[str, int], mu: dict, before: dict, lg) -> float:
+    def _infer_share_1h(self, pm: str, gap: dict[str, int], mu: dict, before: dict, lg, members: list[str]) -> float:
         """The tracker reports cache-write tokens without their TTL but prices each correctly, so the
         TTL mix of the gap follows from its cost: solve cw5*r5 + cw1h*r1h = the cost left after the
-        other categories. Falls back to this session's logged mix when the tracker has no cost."""
+        other categories. Falls back to the run's logged mix when the tracker has no cost."""
         price = self.pricebook.resolve(pm)
         cost_now, cost_before = mu.get("costUSD"), before.get("costUSD") or 0
         if price and gap["cache_write"] and cost_now is not None:
@@ -710,8 +741,9 @@ class Ingestor:
                     + gap["web_search"] * price.web_search
                 per_mtok = (gap_cost - other) / gap["cache_write"] * 1e6
                 return min(1.0, max(0.0, (per_mtok - r.cache_write_5m) / (r.cache_write_1h - r.cache_write_5m)))
-        mix = self.conn.execute(f"SELECT SUM(m.cache_write_5m), SUM(m.cache_write_1h) {self._MEMBER} "
-                                f"AND m.kind = 'logged' AND m.price_model = ?", (sid, pm)).fetchone()
+        mix = self.conn.execute(f"SELECT SUM(m.cache_write_5m), SUM(m.cache_write_1h) FROM messages m "
+                                f"WHERE m.kind = 'logged' AND m.price_model = ? AND {self._in_run(members)}",
+                                [pm, *members]).fetchone()
         s5, s1 = (mix[0] or 0), (mix[1] or 0)
         return s1 / (s5 + s1) if (s5 + s1) else 0.0
 

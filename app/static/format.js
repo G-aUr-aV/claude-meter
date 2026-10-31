@@ -9,7 +9,7 @@ export function usd(v, { compact = false } = {}) {
   const sign = v < 0 ? '−' : '';
   if (compact && a >= 10_000) return sign + '$' + compactNum(a);
   if (a >= 1000) return sign + '$' + nf0.format(a);
-  if (a >= 100 && Math.abs(a - Math.round(a)) < 0.005) return sign + '$' + nf0.format(a);  // $200, not $200.00
+  if (a >= 10 && Math.abs(a - Math.round(a)) < 0.005) return sign + '$' + nf0.format(a);  // $20, not $20.00
   if (a >= 0.01 || a === 0) return sign + '$' + a.toFixed(2);
   return sign + '<$0.01';
 }

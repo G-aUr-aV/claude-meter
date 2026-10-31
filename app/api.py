@@ -19,7 +19,9 @@ PLANS = {
     "pro": {"label": "Claude Pro", "price": 20},
     "max5": {"label": "Claude Max 5×", "price": 100},
     "max20": {"label": "Claude Max 20×", "price": 200},
-    "team": {"label": "Team (premium seat)", "price": 150},
+    "team_standard": {"label": "Claude Team, standard seat (annual)", "price": 20},
+    "team_standard_monthly": {"label": "Claude Team, standard seat (monthly)", "price": 25},
+    "team": {"label": "Claude Team, premium seat", "price": 150},
     "custom": {"label": "Custom", "price": None},
 }
 DEFAULT_SETTINGS = {"plan": "max20", "plan_price": 200, "monthly_budget": None}
