@@ -234,6 +234,7 @@ class PriceBook:
         self.source = source
         self.fetched_at = fetched_at
         self._cache: dict[str, ModelPrice | None] = {}
+        self._borrowed: set[str] = set()
         # Includes the resolver version so a logic change re-prices stored rows just like a price change.
         payload = json.dumps({"resolver": RESOLVER_VERSION, "entries": entries}, sort_keys=True)
         self.hash = hashlib.sha256(payload.encode()).hexdigest()[:16]
@@ -259,8 +260,14 @@ class PriceBook:
                     if len(key) > len(best) and (c == key or c.startswith(key + "-")):
                         best = key
             found = self.models.get(best) if best else None
+            if found:
+                self._borrowed.add(raw)
         self._cache[raw] = found
         return found
+
+    def estimated(self, raw: str | None) -> bool:
+        """True when a model has no price of its own and borrows an older family member's (prefix match)."""
+        return self.resolve(raw) is not None and raw in self._borrowed
 
     def canonical(self, raw: str | None) -> str | None:
         """The pricing key a raw model id resolves to, else the cleaned id itself."""

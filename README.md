@@ -12,17 +12,20 @@ open http://localhost:8787
 
 ## What you get
 
-- **API-equivalent spend** for any range (today, 7/30/90 days, month/year to date, all time, custom), with the
-  change against the previous period of the same length. Every dollar traces to a logged API response; an
-  estimate of unlogged background calls is shown beside it and can be included.
+- **API-equivalent spend** on an odometer for any range (today, 7/30/90 days, month/year to date, all time,
+  custom), with the change against the previous period of the same length. A meter disc turns at the live burn
+  rate, a tape shows the last 24 hours by hour, and each model has its own register. Every dollar traces to a
+  logged API response; an estimate of unlogged background calls is shown beside it and can be included.
 - **Spend over time** stacked by model, token type or project, hourly to monthly, with a table view.
 - **Where the money goes**: share of tokens versus share of cost for input, output, cache writes and cache reads,
   the effective $/MTok of each, and what the same work would have cost without prompt caching.
-- **5-hour window**: the current subscription window, its burn rate, projected spend by reset, and how it compares
-  to your typical heavy window.
+- **Plan limits**: a dial for the 5-hour window and one for the week, for the whole account. The red zone starts
+  where Claude refused your requests before (the median spend at your last five refusals of that kind); with no
+  refusal yet, at a heavy window for you (the 90th percentile). A 5-hour window opens on the first message after
+  the previous one ends, as Claude's own do, and the last 12 windows show under the dial.
 - **This month**: cumulative spend against your plan price or a budget, with a month-end projection, plus a
-  "plan value" multiple (API price of the month ÷ what you pay). Plans: Pro, Max 5×/20×, Team standard seat
-  ($20 annual or $25 monthly), Team premium seat, or a custom price.
+  "plan value" multiple (API price of the month ÷ what you pay). Plans: Pro, Max, Ultra (was Max 20×), Team
+  standard seat, Team premium seat, or a custom price.
 - **Models, projects, subagents, skills, MCP servers, effort levels and tool calls**, each with cost attached.
 - **When you work**: weekday × hour heat map and a 12-month calendar, in your browser's timezone.
 - **Sessions**: searchable and sortable, with a detail drawer showing spend over the session, subagents, tools, the
@@ -30,7 +33,9 @@ open http://localhost:8787
 - **Pricing & plan**: the live price table, a one-click refresh, and your plan/budget settings.
 - **System**: index health, checkpoints, sources, errors.
 
-Light and dark themes, works on a phone, no external requests from the browser.
+Light and dark themes, works on a phone, no external requests from the browser. Chrome can install it as a desktop
+app (the install icon in the address bar); the app's Dock badge shows how much of the 5-hour limit is used, and its
+window says how to start the server when it isn't running.
 
 ## How the numbers are computed
 
@@ -47,11 +52,13 @@ blocks) and fixes the places where that approach drifts from what the API would 
 | Prompt-size tiers | When a request's prompt (input + cache writes + cache reads) crosses a tier (Haiku 5.5 above 100K), **every** token class, output included, moves to the higher rate, as Anthropic bills it. |
 | Fast mode, US-only inference | `usage.speed = "fast"` and `inference_geo = "us"` apply their per-model multipliers. Web search adds $10 per 1,000. |
 | Resumed sessions | Copied history counts once, and each message belongs to the run that billed it. |
+| Retries and fallbacks | When one response records several attempts (`usage.iterations`), each attempt is priced as its own request, at its own model and prompt-size tier. |
+| Models newer than the price feed | A model the feed doesn't list yet borrows the price of its closest older family member, and the Pricing page lists it as estimated. |
 | **Unlogged calls** (off by default) | Claude Code makes some API calls it never writes to a transcript (classifiers, titles, summaries, background work), but its own cost tracker (`cost-state` lines) counts them. The tracker is **one cumulative counter per app process**, and a process can write it into several sessions (resume, fork, `/clear`), so the estimate is computed per process run: the tracker's per-model delta minus every logged call in that run, priced at the same rates. It can't be traced to individual responses, so the headline is transcript-only unless you turn on "Unlogged calls"; the estimate is always shown beside it. |
 | Independent check | In sessions with no background calls, the transcript-only total equals Claude Code's tracker to the cent, which validates the per-response math (dedup, TTL rates, cache-read rates). |
 
 Prices come from LiteLLM's `model_prices_and_context_window.json`, refreshed every 24 hours. A snapshot fetched on
-2026-10-31 ships in the image (`app/data/pricing_snapshot.json`) along with a fallback table transcribed from
+2026-12-04 ships in the image (`app/data/pricing_snapshot.json`) along with a fallback table transcribed from
 [Anthropic's pricing page](https://platform.claude.com/docs/en/about-claude/pricing) for models LiteLLM no longer
 lists, so it works fully offline. When the effective price table changes, every stored row is re-priced.
 
@@ -91,6 +98,7 @@ The first pass reads every transcript once; later passes read only new lines and
 | `CLAUDE_PROJECTS_DIRS` | `/data/claude/projects` | Comma-separated transcript roots inside the container. |
 | `METER_DB` | `/var/lib/claude-meter/meter.db` | SQLite index (kept in the `meter-data` volume). |
 | `PUID` / `PGID` | owner of the mount | User the server runs as. Transcripts are mode 0600, so on Linux it must be their owner. |
+| `METER_ALLOWED_HOSTS` | unset | Extra host names the server answers to, comma-separated. Any other `Host` header is refused, so a web page can't reach the API through DNS rebinding. |
 
 An override file uses the same shape as the bundled tables, in USD per million tokens:
 
@@ -111,7 +119,7 @@ Everything the UI shows is available as JSON under `/api` (interactive docs at `
 `start`/`end` (epoch ms), `project`, `model`, `unlogged` and `tz` (IANA name).
 
 `/api/overview`, `/api/timeseries?split=model|type|project&unit=auto|hour|day|week|month`, `/api/breakdown`,
-`/api/activity`, `/api/sessions`, `/api/sessions/{id}`, `/api/pricing`, `POST /api/pricing/refresh`,
+`/api/activity`, `/api/limits`, `/api/sessions`, `/api/sessions/{id}`, `/api/pricing`, `POST /api/pricing/refresh`,
 `/api/status`, `GET|PUT /api/settings`, `/api/export.csv` (daily rollup by model and project).
 
 ## Development
@@ -120,8 +128,19 @@ Everything the UI shows is available as JSON under `/api` (interactive docs at `
 python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest
 CLAUDE_PROJECTS_DIRS=~/.claude/projects METER_DB=./dev.db .venv/bin/uvicorn app.main:app --reload --port 8787
-python scripts/update_pricing_snapshot.py   # refresh the bundled price snapshot
+.venv/bin/python scripts/update_pricing_snapshot.py   # refresh the bundled price snapshot
 ```
+
+To look at the UI without your own data, generate invented transcripts and run on them:
+
+```bash
+.venv/bin/python scripts/demo_data.py /tmp/meter-demo/projects
+CLAUDE_PROJECTS_DIRS=/tmp/meter-demo/projects METER_DB=/tmp/meter-demo/meter.db PRICING_REFRESH_HOURS=0 .venv/bin/uvicorn app.main:app --port 8790
+node scripts/render-assets.mjs assets/jobs.json   # icons from assets/app-icon.svg, install screenshots from :8790
+```
+
+The look ("Meter") is tab A of `docs/superpowers/specs/2026-12-04-ui-directions.html`. Build new surfaces from the
+tokens at the top of `app/static/styles.css`: the housing (backdrop), faces (raised panels) and wells (recessed).
 
 ## Troubleshooting
 

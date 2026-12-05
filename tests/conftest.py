@@ -9,7 +9,8 @@ import pytest
 from app.config import Settings
 from app.ingest import Ingestor
 
-T0 = datetime(2026, 10, 20, 9, 0, tzinfo=timezone.utc)
+# Two days ago at 09:00 UTC: recent enough for "last 30 days" views, and a day after it is still in the past.
+T0 = datetime.now(timezone.utc).replace(hour=9, minute=0, second=0, microsecond=0) - timedelta(days=2)
 
 
 def iso(minutes: float) -> str:
@@ -50,6 +51,16 @@ def user(session: str, text: str, minutes: float) -> dict:
 def tracker(session: str, start_minutes: float, total: float, usage: dict) -> dict:
     return {"type": "cost-state", "sessionId": session, "totalCostUSD": total, "startTime": ms(start_minutes),
             "totalAPIDuration": 1000, "totalLinesAdded": 5, "totalLinesRemoved": 1, "modelUsage": usage}
+
+
+def refusal(session: str, minutes: float, typ: str, resets_minutes: float, status: str = "rejected") -> dict:
+    """A request Claude refused at a plan limit, as Claude Code writes it."""
+    return {"type": "assistant", "sessionId": session, "timestamp": iso(minutes), "isApiErrorMessage": True,
+            "error": "rate_limit", "requestId": f"req_r{minutes}", "uuid": f"r-{minutes}",
+            "message": {"id": f"r{minutes}", "model": "<synthetic>", "role": "assistant",
+                        "content": [{"type": "text", "text": "limit reached"}],
+                        "usage": {"input_tokens": 0, "output_tokens": 0}},
+            "quotaLimits": {"status": status, "resetsAt": ms(resets_minutes) // 1000, "rateLimitType": typ}}
 
 
 def write(path: Path, records: list[dict], mode: str = "w", newline_last: bool = True) -> None:

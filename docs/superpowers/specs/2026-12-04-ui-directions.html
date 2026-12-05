@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Meter directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Martian+Mono:wdth,wght@75..112.5,300..800&family=Public+Sans:wght@400..800&display=swap" rel="stylesheet">
+<style>
+/* ===================================================================== page chrome (not part of any direction) */
+:root { color-scheme: light; --c-bg: #e4e6e9; --c-ink: #1c1f23; --c-dim: #5d636b; --c-line: rgba(0,0,0,.12); }
+:root[data-theme="dark"] { color-scheme: dark; --c-bg: #14161a; --c-ink: #eceef1; --c-dim: #9aa1aa; --c-line: rgba(255,255,255,.12); }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--c-bg); color: var(--c-ink); font: 14px/1.45 system-ui, -apple-system, sans-serif; }
+.chrome { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  padding: 10px 16px; background: color-mix(in srgb, var(--c-bg) 90%, transparent); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--c-line); }
+.chrome h1 { margin: 0 8px 0 0; font-size: 14px; font-weight: 650; }
+.chrome .grp { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--c-line); border-radius: 9px; }
+.chrome button { border: 0; background: none; color: var(--c-dim); font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 7px; cursor: pointer; }
+.chrome button[aria-pressed="true"] { background: var(--c-ink); color: var(--c-bg); }
+.chrome button:focus-visible { outline: 2px solid #3a7bd5; outline-offset: 1px; }
+.pitch { max-width: 1240px; margin: 18px auto 0; padding: 0 16px; color: var(--c-dim); font-size: 13.5px; }
+.pitch b { color: var(--c-ink); }
+.stage { padding: 14px 16px 72px; }
+.frame { margin: 0 auto; max-width: 1240px; container-type: inline-size; transition: max-width .3s ease; }
+.stage.phone .frame { max-width: 390px; }
+.dir[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* ===================================================================== A. METER */
+.meter {
+  --housing: #cfd5d3; --housing-hi: #e2e7e5; --face: #f5f6f3; --face-2: #ebeeea; --ink: #15181b; --ink-2: #4a5157; --ink-3: #7b838a;
+  --rule: rgba(21, 24, 27, .11); --well: #16181b; --wheel: #f1efe8; --wheel-red: #b8262c; --red: #c42a30; --ok: #2f7d4f;
+  --tint: 162 18% 32%;  /* shadow hue = the housing's */
+  --raise: 0 1px 0 rgba(255,255,255,.85) inset, 0 1px 1px hsl(var(--tint) / .16), 0 6px 14px -6px hsl(var(--tint) / .28), 0 22px 40px -22px hsl(var(--tint) / .38);
+  --recess: inset 0 2px 5px rgba(0,0,0,.5), inset 0 -1px 0 rgba(255,255,255,.07), 0 1px 0 rgba(255,255,255,.75);
+  --m1: #2c63c9; --m2: #c4612a; --m3: #23875d; --m4: #8a5cc2;
+  font-family: "Barlow", system-ui, sans-serif; color: var(--ink);
+  background: radial-gradient(140% 90% at 50% -10%, var(--housing-hi), var(--housing) 58%);
+  border-radius: 26px; padding: 18px; box-shadow: 0 30px 60px -30px hsl(var(--tint) / .5);
+}
+:root[data-theme="dark"] .meter {
+  --housing: #1d2124; --housing-hi: #2a2f33; --face: #262b2f; --face-2: #2e3438; --ink: #eef0ec; --ink-2: #b5bcc0; --ink-3: #848c92;
+  --rule: rgba(255,255,255,.09); --well: #0d0f10; --wheel: #f3efe2; --wheel-red: #d8333a; --red: #ff6a5c; --ok: #6fcf97;
+  --tint: 200 30% 2%;
+  --raise: 0 1px 0 rgba(255,255,255,.07) inset, 0 1px 1px hsl(var(--tint) / .5), 0 8px 18px -8px hsl(var(--tint) / .7), 0 26px 44px -24px hsl(var(--tint) / .8);
+  --recess: inset 0 2px 6px rgba(0,0,0,.8), inset 0 -1px 0 rgba(255,255,255,.05), 0 1px 0 rgba(255,255,255,.06);
+  --m1: #6f9ef0; --m2: #ec8a52; --m3: #52c08b; --m4: #b58ff0;
+}
+.meter .top { display: flex; align-items: center; gap: 22px; padding: 2px 6px 16px; flex-wrap: wrap; }
+.meter .brand { display: flex; align-items: center; gap: 10px; font: 700 18px/1 "Barlow Semi Condensed", sans-serif; letter-spacing: .01em; }
+.meter .nav { display: flex; gap: 4px; }
+.meter .nav a { text-decoration: none; color: var(--ink-2); font-weight: 500; padding: 6px 11px; border-radius: 9px; }
+.meter .nav a.on { color: var(--ink); background: var(--face); box-shadow: var(--raise); }
+.meter .live { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 13px; }
+.meter .lamp { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent), 0 0 10px var(--ok); }
+.meter .ranges { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--housing); box-shadow: var(--recess); }
+.meter .ranges button { border: 0; background: none; font: 500 13px "Barlow", sans-serif; color: var(--ink-2); padding: 5px 10px; border-radius: 8px; cursor: pointer; }
+.meter .ranges button.on { background: var(--face); color: var(--ink); box-shadow: var(--raise); }
+.meter .layout { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 16px; }
+.meter .face { background: var(--face); border-radius: 18px; box-shadow: var(--raise); padding: 18px 20px; position: relative; min-width: 0; }
+.meter h3 { margin: 0; font: 600 15px/1.2 "Barlow Semi Condensed", sans-serif; letter-spacing: .01em; }
+.meter .sub { margin: 3px 0 0; color: var(--ink-3); font-size: 13px; }
+.meter .hero { grid-row: span 2; display: grid; grid-template-rows: auto 1fr auto; gap: 18px; padding: 22px 24px 20px; }
+.meter .screw { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, var(--face-2), var(--housing) 70%); box-shadow: inset 0 0 0 1px var(--rule); }
+.meter .screw::after { content: ""; position: absolute; inset: 4px 1.5px; background: var(--ink-3); opacity: .5; transform: rotate(35deg); }
+.meter .hero-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; }
+/* odometer */
+.meter .odo { display: inline-flex; align-items: center; gap: 4px; padding: 8px; border-radius: 14px; background: var(--well); box-shadow: var(--recess); }
+.meter .wheel { display: inline-block; width: .68em; height: 1.18em; overflow: hidden; border-radius: 5px; position: relative;
+  background: linear-gradient(#000 0%, #2a2d31 18%, #33373b 50%, #2a2d31 82%, #000 100%); color: var(--wheel);
+  font: 600 1em/1.18em "Barlow Semi Condensed", sans-serif; text-align: center; font-variant-numeric: tabular-nums; }
+.meter .wheel.red { background: linear-gradient(#3b0507 0%, #8c171c 18%, var(--wheel-red) 50%, #8c171c 82%, #3b0507 100%); }
+.meter .wheel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,.55), transparent 28%, transparent 72%, rgba(0,0,0,.55)); pointer-events: none; }
+.meter .strip { display: flex; flex-direction: column; transition: transform .9s cubic-bezier(.2,.9,.25,1.12); }
+.meter .strip span { height: 1.18em; }
+.meter .odo .pt { color: var(--wheel); font: 600 .6em "Barlow Semi Condensed", sans-serif; opacity: .7; margin: 0 -1px; align-self: flex-end; padding-bottom: .25em; }
+.meter .odo .unit { color: var(--wheel); opacity: .6; font: 600 .32em "Barlow Semi Condensed", sans-serif; margin-left: 6px; align-self: flex-end; padding-bottom: .45em; }
+.meter .big { font-size: clamp(40px, 5.4cqi, 66px); }
+.meter .delta { color: var(--ink-2); font-size: 14px; margin-top: 10px; }
+.meter .delta b { color: var(--red); font-weight: 600; }
+/* rotating disc */
+.meter .disc-box { display: grid; justify-items: center; gap: 8px; }
+.meter .disc-window { width: 132px; height: 46px; border-radius: 12px; background: var(--well); box-shadow: var(--recess); overflow: hidden; position: relative; }
+.meter .disc-window::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.6), transparent 30%, transparent 70%, rgba(0,0,0,.6)); }
+.meter .disc-tilt { position: absolute; left: 50%; top: 50%; width: 116px; height: 116px; margin: -58px 0 0 -58px; transform: scaleY(.2); }
+.meter .disc { width: 100%; height: 100%; border-radius: 50%; background: repeating-conic-gradient(#9aa3a8 0 2deg, #c3cacd 2deg 6deg); animation: spin var(--spin, 6s) linear infinite; position: relative; }
+.meter .disc::after { content: ""; position: absolute; left: 50%; top: 0; width: 10px; height: 22px; margin-left: -5px; background: var(--wheel-red); border-radius: 2px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.meter .disc-cap { font-size: 13px; color: var(--ink-2); text-align: center; }
+.meter .disc-cap b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* slip that pops out on each new call */
+.meter .slips { position: absolute; right: 22px; top: 18px; display: grid; gap: 6px; justify-items: end; pointer-events: none; }
+.meter .slip { font-size: 12.5px; padding: 5px 10px; border-radius: 8px; background: var(--face); box-shadow: var(--raise); color: var(--ink-2); white-space: nowrap; animation: slip 2.6s ease forwards; }
+.meter .slip b { color: var(--ink); }
+@keyframes slip { 0% { opacity: 0; transform: translateY(8px) scale(.96); } 12% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
+/* registers (models) */
+.meter .regs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.meter .reg { display: grid; gap: 6px; min-width: 0; }
+.meter .reg .nm { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 14px; }
+.meter .reg .nm i { width: 9px; height: 9px; border-radius: 3px; }
+.meter .reg .odo { font-size: 22px; padding: 4px; gap: 2px; border-radius: 9px; justify-self: start; }
+.meter .reg .wheel { border-radius: 3px; }
+.meter .reg .rate { color: var(--ink-3); font-size: 12.5px; }
+/* gauges */
+.meter .gauge svg { width: 100%; height: auto; display: block; }
+.meter .gauge .arc { fill: none; stroke: var(--face-2); stroke-width: 14; stroke-linecap: round; }
+.meter .gauge .zone { fill: none; stroke: color-mix(in srgb, var(--red) 70%, transparent); stroke-width: 14; }
+.meter .gauge .fill { fill: none; stroke: var(--ink-3); stroke-width: 4; stroke-linecap: round; opacity: .55; }
+.meter .gauge .tick { stroke: var(--ink-3); stroke-width: 1.5; }
+.meter .gauge .tick.major { stroke: var(--ink-2); stroke-width: 2; }
+.meter .gauge .lbl { fill: var(--ink-3); font: 500 11px "Barlow", sans-serif; }
+.meter .gauge .needle { transition: transform 1.1s cubic-bezier(.34,1.5,.5,1); transform-origin: 110px 112px; }
+.meter .gauge .needle line { stroke: var(--red); stroke-width: 3; stroke-linecap: round; }
+.meter .gauge .hub { fill: var(--ink); }
+.meter .gauge-read { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: -6px; }
+.meter .gauge-read b { font: 600 28px/1 "Barlow Semi Condensed", sans-serif; font-variant-numeric: tabular-nums; }
+.meter .gauge-read span { color: var(--ink-2); font-size: 13px; text-align: right; }
+.meter .gauge .foot { margin-top: 8px; font-size: 12.5px; color: var(--ink-3); }
+/* chart + lists */
+.meter .wide { grid-column: 1 / -1; }
+.meter .chart { display: grid; grid-template-columns: 38px 1fr; gap: 8px; margin-top: 14px; }
+.meter .yax { display: flex; flex-direction: column; justify-content: space-between; font-size: 11.5px; color: var(--ink-3); text-align: right; height: 170px; font-variant-numeric: tabular-nums; }
+.meter .cols { height: 170px; display: flex; align-items: flex-end; gap: 4px; padding: 0 2px; border-bottom: 1px solid var(--rule);
+  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--rule) calc(25% - 1px) 25%); }
+.meter .col { flex: 1; display: flex; flex-direction: column-reverse; gap: 1.5px; min-width: 0; }
+.meter .col i { display: block; border-radius: 2px; }
+.meter .col i:last-child { border-radius: 4px 4px 2px 2px; }
+.meter .col.today i { opacity: .55; }
+.meter .xax { grid-column: 2; display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink-3); }
+.meter .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: 13px; color: var(--ink-2); }
+.meter .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+.meter .legend b { color: var(--ink); font-weight: 600; margin-left: 4px; }
+.meter .rows { display: grid; gap: 10px; margin-top: 14px; }
+.meter .row { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 4px 12px; align-items: center; }
+.meter .row .n { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meter .row .v { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.meter .row .bar { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--face-2); box-shadow: inset 0 1px 2px rgba(0,0,0,.18); overflow: hidden; }
+.meter .row .bar i { display: block; height: 100%; border-radius: 4px; background: repeating-linear-gradient(90deg, var(--ink-2) 0 5px, transparent 5px 7px); }
+.meter .stat { font: 600 40px/1 "Barlow Semi Condensed", sans-serif; margin-top: 14px; font-variant-numeric: tabular-nums; }
+.meter .stat small { font-size: 20px; color: var(--ink-3); }
+.meter .pair { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@container (max-width: 860px) {
+  .meter .layout { grid-template-columns: 1fr; }
+  .meter .hero { grid-row: auto; }
+  .meter .regs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .meter .pair { grid-template-columns: 1fr 1fr; }
+}
+@container (max-width: 560px) {
+  .meter { padding: 12px; border-radius: 20px; }
+  .meter .nav { order: 3; width: 100%; overflow-x: auto; }
+  .meter .hero { padding: 18px 16px; }
+  .meter .hero-row { grid-template-columns: 1fr; }
+  .meter .disc-box { justify-items: start; }
+  .meter .slips { right: 12px; top: 10px; }
+}
+
+/* ===================================================================== B. TERMINAL */
+.term {
+  --bg: #1c1a25; --pane: #211f2c; --line: #3d3a4f; --fg: #e9e4d6; --dim: #8f89a4; --hi: #fff7de;
+  --opus: #f2a65e; --fable: #c99cf2; --sonnet: #7fd4b6; --haiku: #8ab0f8; --warn: #ff7d6e; --ok: #9bdc8a; --sel: #34304a;
+  font-family: "Martian Mono", ui-monospace, monospace; font-variation-settings: "wdth" 87.5; font-size: 12.5px; line-height: 1.65;
+  color: var(--fg); background: var(--bg); border-radius: 14px; overflow: hidden;
+  box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 2px 4px rgba(16,12,30,.3), 0 30px 60px -28px rgba(30,20,60,.65);
+}
+:root:not([data-theme="dark"]) .term {
+  --bg: #eef0f3; --pane: #f7f8fa; --line: #c3c8d2; --fg: #20232e; --dim: #687084; --hi: #000;
+  --opus: #b35f17; --fable: #8448c4; --sonnet: #18805f; --haiku: #2b5cc4; --warn: #c03526; --ok: #2f7a2a; --sel: #dfe3ec;
+  box-shadow: 0 1px 0 #fff inset, 0 2px 4px rgba(40,50,80,.08), 0 30px 60px -30px rgba(40,50,90,.35);
+}
+.term .bar-top { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.term .prompt { color: var(--dim); }
+.term .prompt b { color: var(--ok); font-weight: 500; }
+.term .keys { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+.term .keys span { padding: 0 8px; border-radius: 4px; color: var(--dim); }
+.term .keys span.on { background: var(--fg); color: var(--bg); }
+.term .keys kbd { font: inherit; color: var(--opus); margin-right: 4px; }
+.term .keys span.on kbd { color: var(--bg); }
+.term .grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px 16px; padding: 22px 16px 14px; }
+.term .pane { border: 1px solid var(--line); border-radius: 8px; padding: 16px 14px 12px; position: relative; background: var(--pane); min-width: 0; }
+.term .pane > .t { position: absolute; top: -.85em; left: 10px; padding: 0 6px; background: var(--bg); color: var(--dim); white-space: nowrap; }
+.term .pane > .t b { color: var(--fg); font-weight: 600; }
+.term .spend { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.term .spend .v { font-size: clamp(30px, 5.2cqi, 46px); line-height: 1.1; font-weight: 700; font-variation-settings: "wdth" 112.5; color: var(--hi); letter-spacing: -.02em; }
+.term .flash { animation: flash .8s ease; }
+@keyframes flash { 0% { background: var(--opus); color: var(--bg); } 100% { background: transparent; } }
+.term .up { color: var(--warn); }
+.term .spark { display: flex; justify-content: space-between; overflow: hidden; color: var(--opus); font-size: 20px; line-height: 1.1; margin-top: 10px; }
+.term .axis { display: flex; justify-content: space-between; color: var(--dim); font-size: 11px; }
+.term .tb { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; white-space: nowrap; }
+.term .tb .l { overflow: hidden; text-overflow: clip; }
+.term .tb .r { text-align: right; font-variant-numeric: tabular-nums; }
+.term .dim { color: var(--dim); }
+.term .lim + .lim { margin-top: 12px; }
+.term .tail { display: grid; gap: 0; max-height: 216px; overflow: hidden; }
+.term .tail div { white-space: nowrap; overflow: hidden; }
+.term .tail div.new { animation: type .9s steps(48, end); }
+@keyframes type { from { max-width: 0; } to { max-width: 100%; } }
+.term .cursor { display: inline-block; width: .6em; background: var(--fg); animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.term .status { display: flex; flex-wrap: wrap; gap: 0; border-top: 1px solid var(--line); }
+.term .status span { padding: 6px 12px; border-right: 1px solid var(--line); white-space: nowrap; }
+.term .status span:first-child { background: var(--opus); color: var(--bg); font-weight: 600; }
+.term .full { grid-column: 1 / -1; }
+@container (max-width: 760px) {
+  .term .grid { grid-template-columns: 1fr; }
+  .term .keys { margin-left: 0; }
+  .term { font-size: 12px; }
+}
+
+/* ===================================================================== C. STATEMENT */
+.bill {
+  --page: #dfe9e4; --sheet: #fbfcfa; --ink: #1c2726; --ink-2: #4b5957; --ink-3: #7c8a87; --rule: #ccd9d4; --line-strong: #1c2726;
+  --blue: #2642b2; --green: #1e7a4c; --red: #b3261e; --tint: 158 24% 30%;
+  --raise: 0 1px 0 #fff inset, 0 1px 2px hsl(var(--tint) / .14), 0 10px 24px -10px hsl(var(--tint) / .25), 0 40px 70px -40px hsl(var(--tint) / .35);
+  --b1: #2642b2; --b2: #b0601f; --b3: #1e7a4c; --b4: #7a4bb8;
+  font-family: "Public Sans", system-ui, sans-serif; color: var(--ink); background: var(--page);
+  border-radius: 20px; padding: 26px; position: relative; overflow: hidden; isolation: isolate;
+}
+:root[data-theme="dark"] .bill {
+  --page: #141b1a; --sheet: #1d2524; --ink: #e5ece9; --ink-2: #b1beba; --ink-3: #7f8d8a; --rule: #34403e; --line-strong: #e5ece9;
+  --blue: #93a8ff; --green: #6fd19c; --red: #ff8a80; --tint: 170 40% 2%;
+  --raise: 0 1px 0 rgba(255,255,255,.05) inset, 0 1px 2px hsl(var(--tint) / .5), 0 12px 26px -12px hsl(var(--tint) / .7), 0 40px 70px -40px hsl(var(--tint) / .9);
+  --b1: #93a8ff; --b2: #f0a464; --b3: #6fd19c; --b4: #c29bf3;
+}
+.bill .guilloche { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; color: var(--ink); opacity: .085; }
+.bill .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 22px; align-items: start; }
+.bill .sheet { background: var(--sheet); border-radius: 6px; box-shadow: var(--raise); padding: 30px 34px 0; min-width: 0; }
+.bill header.h { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 2px solid var(--line-strong); }
+.bill .wordmark { font-weight: 800; font-size: 22px; letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; }
+.bill .doc { color: var(--ink-2); font-size: 13.5px; margin-top: 4px; }
+.bill .acct { display: grid; grid-template-columns: auto auto; gap: 2px 16px; font-size: 13px; color: var(--ink-2); align-content: start; }
+.bill .acct b { color: var(--ink); font-weight: 600; text-align: right; }
+.bill .nav { display: flex; gap: 18px; font-size: 13.5px; padding: 12px 0; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+.bill .nav a { text-decoration: none; color: var(--ink-3); }
+.bill .nav a.on { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
+.bill .summary { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 28px; padding: 22px 0; border-bottom: 1px solid var(--rule); }
+.bill .due-label { font-size: 13.5px; color: var(--ink-2); }
+.bill .due { font-size: clamp(40px, 6.4cqi, 62px); font-weight: 750; letter-spacing: -.035em; line-height: 1.05; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.bill .due .c { color: var(--ink-3); font-weight: 600; }
+.bill .delta { font-size: 13.5px; color: var(--ink-2); margin-top: 6px; }
+.bill .delta b { color: var(--red); }
+.bill .calc { display: grid; gap: 7px; font-size: 14px; align-content: center; }
+.bill .calc div { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.bill .calc .credit { color: var(--green); }
+.bill .calc .tot { border-top: 1px solid var(--line-strong); padding-top: 7px; font-weight: 700; }
+.bill h3 { margin: 22px 0 10px; font-size: 15px; font-weight: 700; }
+.bill table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.bill th { text-align: left; font-weight: 500; color: var(--ink-3); font-size: 12.5px; padding: 0 0 6px; border-bottom: 1px solid var(--rule); }
+.bill td { padding: 6px 0; border-bottom: 1px dotted var(--rule); }
+.bill .r { text-align: right; }
+.bill tr.m td { padding-top: 12px; font-weight: 700; border-bottom: 0; }
+.bill tr.m td i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; vertical-align: -1px; }
+.bill td.k { padding-left: 18px; color: var(--ink-2); }
+.bill .hist { display: flex; align-items: flex-end; gap: 3px; height: 120px; border-bottom: 1px solid var(--line-strong); margin-top: 8px; }
+.bill .hist i { flex: 1; background: var(--blue); border-radius: 1px 1px 0 0; min-width: 0; }
+.bill .hist i.today { background: repeating-linear-gradient(135deg, var(--blue) 0 3px, transparent 3px 6px); }
+.bill .hist-x { display: flex; justify-content: space-between; color: var(--ink-3); font-size: 12px; margin-top: 4px; }
+.bill .note { color: var(--ink-3); font-size: 12.5px; margin-top: 6px; }
+.bill .perf { position: relative; height: 26px; margin: 26px -34px 0; border-top: 2px dashed var(--rule); }
+.bill .perf::before, .bill .perf::after { content: ""; position: absolute; top: -13px; width: 24px; height: 24px; border-radius: 50%; background: var(--page); }
+.bill .perf::before { left: -12px; } .bill .perf::after { right: -12px; }
+.bill .stub { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 4px 0 26px; position: relative; }
+.bill .stub .lab { font-size: 12.5px; color: var(--ink-2); }
+.bill .stub .val { font-size: 24px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.bill .stub .meterline { height: 6px; border-radius: 3px; background: var(--rule); margin: 8px 0 6px; overflow: hidden; }
+.bill .stub .meterline i { display: block; height: 100%; background: var(--ink); transition: width .8s cubic-bezier(.2,.8,.2,1); }
+.bill .stub .meterline i.hot { background: var(--red); }
+.bill .stub .s { font-size: 12.5px; color: var(--ink-3); }
+.bill .stamp { position: absolute; right: -2px; top: -4px; transform: rotate(-9deg); color: var(--blue); border: 3px solid currentColor; border-radius: 8px; padding: 6px 12px 4px;
+  font-weight: 800; font-size: 15px; letter-spacing: .04em; text-align: center; line-height: 1.15; filter: url(#rough); opacity: .88; animation: stamp .5s cubic-bezier(.3,1.6,.6,1) .6s both; }
+.bill .stamp small { display: block; font-size: 10.5px; font-weight: 600; letter-spacing: 0; }
+@keyframes stamp { from { transform: rotate(-9deg) scale(1.9); opacity: 0; } }
+/* live tape */
+.bill .tape { background: var(--sheet); box-shadow: var(--raise); border-radius: 4px 4px 0 0; padding: 14px 14px 22px; position: relative; font-size: 12.5px;
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 10px) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 14px 10px repeat-x;
+          mask: linear-gradient(#000 0 0) top / 100% calc(100% - 10px) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 14px 10px repeat-x; }
+.bill .tape h4 { margin: 0 0 2px; font-size: 13.5px; }
+.bill .tape .s { color: var(--ink-3); font-size: 12px; margin-bottom: 10px; }
+.bill .tape .ln { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 6px 0; border-bottom: 1px dotted var(--rule); font-variant-numeric: tabular-nums; }
+.bill .tape .ln small { grid-column: 1 / -1; color: var(--ink-3); font-size: 11.5px; }
+.bill .tape .ln.new { animation: print .7s cubic-bezier(.2,.8,.2,1); }
+@keyframes print { from { opacity: 0; transform: translateY(-14px); clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+.bill .tape .sum { display: flex; justify-content: space-between; font-weight: 700; padding-top: 8px; font-variant-numeric: tabular-nums; }
+@container (max-width: 860px) { .bill .wrap { grid-template-columns: 1fr; } .bill .tape { order: -1; } }
+@container (max-width: 560px) {
+  .bill { padding: 12px; }
+  .bill .sheet { padding: 20px 18px 0; }
+  .bill .summary, .bill .stub { grid-template-columns: 1fr; gap: 16px; }
+  .bill .perf { margin: 22px -18px 0; }
+  .bill .stamp { position: static; justify-self: start; margin-top: 4px; }
+  .bill .acct { grid-template-columns: auto 1fr; }
+  .bill td.k { padding-left: 8px; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter>
+</svg>
+
+<div class="chrome" role="toolbar" aria-label="Direction controls">
+  <h1>Claude Meter: three directions</h1>
+  <div class="grp" id="dir-btns">
+    <button type="button" data-dir="meter" aria-pressed="true">A. Meter</button>
+    <button type="button" data-dir="term" aria-pressed="false">B. Terminal</button>
+    <button type="button" data-dir="bill" aria-pressed="false">C. Statement</button>
+  </div>
+  <div class="grp" id="theme-btns">
+    <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
+    <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+  </div>
+  <div class="grp" id="width-btns">
+    <button type="button" data-width="desk" aria-pressed="true">Desktop</button>
+    <button type="button" data-width="phone" aria-pressed="false">Phone</button>
+  </div>
+  <div class="grp"><button type="button" id="pause" aria-pressed="false">Pause live calls</button></div>
+</div>
+
+<p class="pitch" id="pitch"></p>
+
+<div class="stage" id="stage">
+  <div class="frame">
+
+  <!-- =================================================================== A. METER -->
+  <section class="dir meter" id="meter" aria-label="Direction A, Meter">
+    <div class="top">
+      <div class="brand">
+        <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+          <rect x="1" y="1" width="28" height="28" rx="8" fill="var(--well)"/>
+          <rect x="6" y="11" width="5" height="8" rx="1.5" fill="var(--wheel)"/><rect x="12.5" y="11" width="5" height="8" rx="1.5" fill="var(--wheel)"/>
+          <rect x="19" y="11" width="5" height="8" rx="1.5" fill="var(--wheel-red)"/>
+        </svg>
+        Claude Meter
+      </div>
+      <nav class="nav" aria-label="Sections"><a class="on" href="#">Overview</a><a href="#">Sessions</a><a href="#">Pricing</a><a href="#">System</a></nav>
+      <div class="ranges" role="group" aria-label="Range"><button>Today</button><button>7 days</button><button class="on">30 days</button><button>Month</button><button>All</button></div>
+      <span class="live"><i class="lamp"></i><span data-bind="readAgo">Read 2 s ago</span></span>
+    </div>
+
+    <div class="layout">
+      <article class="face hero">
+        <i class="screw" style="left:10px;top:10px"></i><i class="screw" style="right:10px;top:10px"></i>
+        <i class="screw" style="left:10px;bottom:10px"></i><i class="screw" style="right:10px;bottom:10px"></i>
+        <div class="slips" id="m-slips" aria-live="polite"></div>
+        <div>
+          <h3>API-equivalent spend, last 30 days</h3>
+          <p class="sub">What these Claude Code calls would cost at Claude API list prices</p>
+        </div>
+        <div class="hero-row">
+          <div>
+            <div class="odo big" id="m-odo" role="img"></div>
+            <div class="delta"><b>Up 49%</b> on the previous 30 days ($394.68)</div>
+          </div>
+          <div class="disc-box">
+            <div class="disc-window"><div class="disc-tilt"><div class="disc" id="m-disc"></div></div></div>
+            <div class="disc-cap">Turning at <b data-bind="burn">$7.90</b> an hour</div>
+          </div>
+        </div>
+        <div class="regs" id="m-regs"></div>
+      </article>
+
+      <article class="face gauge">
+        <h3>5-hour window</h3>
+        <svg viewBox="0 0 220 124" id="m-g5" role="img" aria-label="5-hour window gauge"></svg>
+        <div class="gauge-read"><b data-bind="win">$18.40</b><span>of about $48<br>resets 14:30, in <span data-bind="reset">2 h 37 m</span></span></div>
+        <p class="foot">On pace for <span data-bind="winProj">$39</span> by reset. The $48 mark is where you hit the limit before (9 times).</p>
+      </article>
+      <article class="face gauge">
+        <h3>This week</h3>
+        <svg viewBox="0 0 220 124" id="m-gw" role="img" aria-label="Weekly limit gauge"></svg>
+        <div class="gauge-read"><b data-bind="week">$164</b><span>of about $300<br>resets Saturday 10:30</span></div>
+        <p class="foot">Weekly limit learned from 3 hits. 2 days 21 h left.</p>
+      </article>
+
+      <article class="face wide">
+        <h3>Spend over time</h3>
+        <p class="sub">Daily, by model. Today is still running.</p>
+        <div class="chart"><div class="yax" id="m-yax"></div><div class="cols" id="m-cols"></div><div class="xax"><span>5 Nov</span><span>15 Nov</span><span>25 Nov</span><span>Today</span></div></div>
+        <div class="legend" id="m-legend"></div>
+      </article>
+
+      <article class="face">
+        <h3>Projects</h3>
+        <p class="sub">Worktrees count toward their repository</p>
+        <div class="rows" id="m-projects"></div>
+      </article>
+      <div class="pair">
+        <article class="face">
+          <h3>Plan value in November</h3>
+          <div class="stat">2.8<small>×</small></div>
+          <p class="sub">$555.93 at API prices for your $200 Max 20× plan</p>
+        </article>
+        <article class="face">
+          <h3>Saved by caching</h3>
+          <div class="stat">$3,287</div>
+          <p class="sub">96% of prompt tokens came from cache, 6.6× cheaper</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================================== B. TERMINAL -->
+  <section class="dir term" id="term" aria-label="Direction B, Terminal" hidden>
+    <div class="bar-top">
+      <span class="prompt"><b>~/code</b> ❯ claude-meter --range 30d</span>
+      <div class="keys"><span class="on"><kbd>1</kbd>overview</span><span><kbd>2</kbd>sessions</span><span><kbd>3</kbd>pricing</span><span><kbd>4</kbd>system</span><span><kbd>r</kbd>range</span></div>
+    </div>
+    <div class="grid">
+      <div class="pane">
+        <span class="t">── <b>spend</b> · last 30 days ──</span>
+        <div class="spend"><span class="v" id="t-spend">$589.49</span><span><span class="up">▲ 49%</span> <span class="dim">vs $394.68</span></span></div>
+        <div class="spark" id="t-spark" aria-hidden="true"></div>
+        <div class="axis"><span>5 Nov</span><span>today</span></div>
+      </div>
+      <div class="pane">
+        <span class="t">── <b>limits</b> ──</span>
+        <div class="lim"><div class="tb"><span class="l">5-hour window</span><span class="r dim">resets 14:30</span></div>
+          <div class="tb"><span class="l" id="t-bar5"></span><span class="r" id="t-win">$18.40/~$48</span></div></div>
+        <div class="lim"><div class="tb"><span class="l">this week</span><span class="r dim">resets Sat 10:30</span></div>
+          <div class="tb"><span class="l" id="t-barw"></span><span class="r" id="t-week">$164/~$300</span></div></div>
+        <div class="lim dim">burn <span id="t-burn">$7.90/h</span>  ·  limits learned from 9 + 3 hits</div>
+      </div>
+      <div class="pane">
+        <span class="t">── <b>models</b> ──</span>
+        <div id="t-models"></div>
+      </div>
+      <div class="pane">
+        <span class="t">── <b>projects</b> ──</span>
+        <div id="t-projects"></div>
+      </div>
+      <div class="pane full">
+        <span class="t">── <b>tail -f</b> api calls ──</span>
+        <div class="tail" id="t-tail" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="status" id="t-status"></div>
+  </section>
+
+  <!-- =================================================================== C. STATEMENT -->
+  <section class="dir bill" id="bill" aria-label="Direction C, Statement" hidden>
+    <svg class="guilloche" id="b-guilloche" aria-hidden="true" preserveAspectRatio="none"></svg>
+    <div class="wrap">
+      <div class="sheet">
+        <header class="h">
+          <div>
+            <div class="wordmark">
+              <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 15.5a6 6 0 0 1 12 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13 15.5l3.4-4" stroke="var(--blue)" stroke-width="2.2" stroke-linecap="round"/></svg>
+              Claude Meter
+            </div>
+            <div class="doc">Statement of API-equivalent usage for Claude Code</div>
+          </div>
+          <div class="acct">
+            <span>Period</span><b>5 Nov – 4 Dec 2026</b>
+            <span>Plan</span><b>Max 20×, $200 a month</b>
+            <span>Updated</span><b data-bind="readAgo">2 s ago</b>
+          </div>
+        </header>
+        <nav class="nav" aria-label="Sections"><a class="on" href="#">Statement</a><a href="#">Sessions</a><a href="#">Rates</a><a href="#">System</a><a href="#">Change period</a></nav>
+        <div class="summary">
+          <div>
+            <div class="due-label">At Claude API prices, this period would cost</div>
+            <div class="due" id="b-due">$589<span class="c">.49</span></div>
+            <div class="delta"><b>Up 49%</b> on the previous 30 days ($394.68)</div>
+          </div>
+          <div class="calc">
+            <div><span>Usage at API prices</span><span id="b-sub">$589.49</span></div>
+            <div class="credit"><span>Paid through your plan</span><span>−$200.00</span></div>
+            <div class="tot"><span>Value beyond the plan</span><span id="b-value">$389.49</span></div>
+            <div><span>Saved by prompt caching</span><span>$3,287</span></div>
+          </div>
+        </div>
+        <h3>Itemized by model</h3>
+        <table>
+          <thead><tr><th>Item</th><th class="r">Quantity</th><th class="r">Rate per million</th><th class="r">Amount</th></tr></thead>
+          <tbody id="b-items"></tbody>
+        </table>
+        <h3>Daily usage</h3>
+        <div class="hist" id="b-hist"></div>
+        <div class="hist-x"><span>5 Nov</span><span>15 Nov</span><span>25 Nov</span><span>Today</span></div>
+        <p class="note">Your busiest day was Thursday 20 November at $41.16.</p>
+        <div class="perf" aria-hidden="true"></div>
+        <div class="stub">
+          <div><div class="lab">Current 5-hour window</div><div class="val" data-bind="win">$18.40</div>
+            <div class="meterline"><i id="b-m5" style="width:38%"></i></div><div class="s">of about $48, resets 14:30</div></div>
+          <div><div class="lab">This week</div><div class="val" data-bind="week">$164</div>
+            <div class="meterline"><i id="b-mw" style="width:55%"></i></div><div class="s">of about $300, resets Saturday 10:30</div></div>
+          <div><div class="lab">Amount due</div><div class="val">$0.00</div><div class="s">Covered by your subscription</div></div>
+          <div class="stamp">PAID BY PLAN<small>2.9× its price</small></div>
+        </div>
+      </div>
+      <aside class="tape" aria-label="Live tape of API calls">
+        <h4>Today's tape</h4>
+        <div class="s">Each API call as it lands</div>
+        <div id="b-tape" aria-live="polite"></div>
+        <div class="sum"><span>Today</span><span id="b-today">$22.10</span></div>
+      </aside>
+    </div>
+  </section>
+
+  </div>
+</div>
+
+<script>
+// --------------------------------------------------------------------------- invented demo data
+const MODELS = [
+  { id: 'opus', name: 'Opus 5.5', cost: 436.12, rate: '$4 in, $20 out', w: .62, avg: .084, c: 1 },
+  { id: 'fable', name: 'Fable 5.2', cost: 94.15, rate: '$8 in, $40 out', w: .08, avg: .21, c: 2 },
+  { id: 'sonnet', name: 'Sonnet 5.5', cost: 48.96, rate: '$2 in, $10 out', w: .2, avg: .038, c: 3 },
+  { id: 'haiku', name: 'Haiku 5.5', cost: 10.27, rate: '$0.10 in, $0.50 out', w: .1, avg: .006, c: 4 },
+];
+const PROJECTS = [['atlas-api', 203.4], ['harbor-web', 131.2], ['ledger-sync', 88.6], ['notes-ios', 61.3], ['infra', 46.1], ['scratch', 34.9], ['blog', 24.0]];
+let seed = 11;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const DAILY = (() => {
+  const raw = Array.from({ length: 30 }, (_, i) => { const wk = (i + 3) % 7; return (wk === 5 || wk === 6) ? rnd() * .5 : .6 + rnd() * 1.4; });
+  const s = raw.reduce((a, b) => a + b, 0);
+  return raw.map((v) => v / s * 589.49);
+})();
+const SPLIT = DAILY.map(() => { const o = .62 + rnd() * .25, f = rnd() * .18; const s = (1 - o - f) * .8; return [o, f, s, 1 - o - f - s]; });
+const ITEMS = {
+  opus: [['Cache reads', 1021.4e6, .2], ['Cache writes, 1 hour', 22.06e6, 8], ['Output', 4.96e6, 20], ['Input', .21e6, 4]],
+  fable: [['Cache reads', 112.3e6, .2], ['Cache writes, 1 hour', 2.1e6, 16], ['Output', .94e6, 40], ['Input', .05e6, 8]],
+  sonnet: [['Cache reads', 141.0e6, .1], ['Cache writes, 1 hour', 4.42e6, 4], ['Output', .67e6, 10], ['Input', .09e6, 2]],
+  haiku: [['Cache reads', 610e6, .01], ['Cache writes, 5 minutes', 13.9e6, .125], ['Output', 2.47e6, .5], ['Input', 1.2e6, .1]],
+};
+const state = { spend: 589.49, win: 18.4, winLimit: 48, week: 164.2, weekLimit: 300, burn: 7.9, resetMin: 157, today: 22.1, readAgo: 2, feed: [] };
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const usd = (v, d = 2) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const tok = (v) => v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : (v / 1e3).toFixed(0) + 'K';
+const $ = (s) => document.querySelector(s);
+const now = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+// --------------------------------------------------------------------------- chrome
+const PITCH = {
+  meter: '<b>A. Meter.</b> The app is the instrument its name promises. Spend rolls on odometer wheels with red cents, the rotating disc turns at your live burn rate, and each limit is a dial whose red zone starts where you actually hit the limit before. Models become the meter\'s tariff registers.',
+  term: '<b>B. Terminal.</b> Claude Code lives in a terminal, so its meter does too: titled panes, block-character bars, number keys for tabs, a <code>tail -f</code> of API calls typing in, and a status line like Claude Code\'s own.',
+  bill: '<b>C. Statement.</b> The bill you never pay. An itemized statement on security-printed paper: quantity × rate = amount per model, the plan as a credit, a perforated stub for the live windows, and a till tape that prints each call as it lands.',
+};
+function setDir(d) {
+  document.querySelectorAll('.dir').forEach((s) => { s.hidden = s.id !== d; });
+  document.querySelectorAll('#dir-btns button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.dir === d)));
+  $('#pitch').innerHTML = PITCH[d];
+  try { localStorage.setItem('dirs.dir', d); } catch {}
+}
+function setTheme(t) {
+  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelectorAll('#theme-btns button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeSet === t)));
+  try { localStorage.setItem('dirs.theme', t); } catch {}
+}
+document.querySelector('#dir-btns').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setDir(b.dataset.dir); });
+document.querySelector('#theme-btns').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.themeSet); });
+document.querySelector('#width-btns').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('#stage').classList.toggle('phone', b.dataset.width === 'phone');
+  document.querySelectorAll('#width-btns button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+});
+let paused = false;
+$('#pause').addEventListener('click', (e) => { paused = !paused; e.currentTarget.setAttribute('aria-pressed', String(paused)); e.currentTarget.textContent = paused ? 'Resume live calls' : 'Pause live calls'; });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { let t = 'auto'; try { t = localStorage.getItem('dirs.theme') || 'auto'; } catch {} if (t === 'auto') setTheme('auto'); });
+
+// --------------------------------------------------------------------------- A. meter
+function odometer(el, value, intDigits, { unit = '' } = {}) {
+  const s = value.toFixed(2).padStart(intDigits + 3, '0');
+  const digits = s.replace('.', '').split('').map(Number);
+  if (!el._w) {
+    el.innerHTML = '';
+    el._w = [];
+    digits.forEach((_, i) => {
+      if (i === intDigits) { const p = document.createElement('span'); p.className = 'pt'; p.textContent = '.'; el.appendChild(p); }
+      const w = document.createElement('span');
+      w.className = 'wheel' + (i >= intDigits ? ' red' : '');
+      w.innerHTML = '<span class="strip">' + '0123456789'.split('').map((d) => `<span>${d}</span>`).join('') + '</span>';
+      el.appendChild(w);
+      el._w.push(w.firstChild);
+    });
+    if (unit) { const u = document.createElement('span'); u.className = 'unit'; u.textContent = unit; el.appendChild(u); }
+  }
+  el._w.forEach((strip, i) => { strip.style.transform = `translateY(${-digits[i] * 10}%)`; });
+  el.setAttribute('aria-label', usd(value));
+}
+function polar(cx, cy, r, t) { const a = Math.PI * (1 - t); return [cx + r * Math.cos(a), cy - r * Math.sin(a)]; }
+function arc(cx, cy, r, t0, t1) { const [x0, y0] = polar(cx, cy, r, t0), [x1, y1] = polar(cx, cy, r, t1); return `M${x0},${y0} A${r},${r} 0 0 1 ${x1},${y1}`; }
+function gauge(svg, value, limit) {
+  const max = limit * 1.25, cx = 110, cy = 112, r = 88;
+  if (!svg._n) {
+    let h = `<path class="arc" d="${arc(cx, cy, r, 0, 1)}"/><path class="zone" d="${arc(cx, cy, r, (limit * .85) / max, 1)}"/>`;
+    for (let i = 0; i <= 25; i++) {
+      const t = i / 25, major = i % 5 === 0, [x0, y0] = polar(cx, cy, r - 14, t), [x1, y1] = polar(cx, cy, r - (major ? 26 : 20), t);
+      h += `<line class="tick${major ? ' major' : ''}" x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}"/>`;
+    }
+    const [lx, ly] = polar(cx, cy, r - 38, limit / max);
+    h += `<text class="lbl" x="${polar(cx, cy, r - 38, 0)[0]}" y="${cy}" text-anchor="start">$0</text><text class="lbl" x="${lx}" y="${ly + 4}" text-anchor="middle">limit</text>`;
+    h += `<path class="fill" d="${arc(cx, cy, r + 12, 0, .001)}"/><g class="needle"><line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r + 6}"/></g><circle class="hub" cx="${cx}" cy="${cy}" r="6"/>`;
+    svg.innerHTML = h;
+    svg._n = svg.querySelector('.needle');
+    svg._f = svg.querySelector('.fill');
+  }
+  const t = Math.min(value / max, 1);
+  svg._n.style.transform = `rotate(${-90 + 180 * t}deg)`;
+  svg._f.setAttribute('d', arc(cx, cy, r + 12, 0, Math.max(t, .001)));
+}
+function renderMeterStatic() {
+  $('#m-regs').innerHTML = MODELS.map((m) => `<div class="reg"><div class="nm"><i style="background:var(--m${m.c})"></i>${m.name}</div><div class="odo" data-reg="${m.id}" role="img"></div><div class="rate">${m.rate}</div></div>`).join('');
+  const max = Math.max(...DAILY) * 1.08, top = Math.ceil(max / 10) * 10;
+  $('#m-yax').innerHTML = [top, top * .75, top * .5, top * .25, 0].map((v) => `<span>$${Math.round(v)}</span>`).join('');
+  $('#m-cols').innerHTML = DAILY.map((v, i) => `<div class="col${i === 29 ? ' today' : ''}" title="${usd(v)}">${SPLIT[i].map((s, k) => `<i style="height:${(v * s / top * 170).toFixed(1)}px;background:var(--m${k + 1})"></i>`).join('')}</div>`).join('');
+  $('#m-legend').innerHTML = MODELS.map((m) => `<span><i style="background:var(--m${m.c})"></i>${m.name}<b>${usd(m.cost)}</b></span>`).join('');
+  $('#m-projects').innerHTML = PROJECTS.slice(0, 6).map(([n, v]) => `<div class="row"><span class="n">${n}</span><span class="v">${usd(v)}</span><span class="bar"><i style="width:${(v / PROJECTS[0][1] * 100).toFixed(1)}%"></i></span></div>`).join('');
+}
+function renderMeter(call) {
+  odometer($('#m-odo'), state.spend, 4, { unit: 'USD' });
+  MODELS.forEach((m) => odometer(document.querySelector(`[data-reg="${m.id}"]`), m.cost, 4));
+  gauge($('#m-g5'), state.win, state.winLimit);
+  gauge($('#m-gw'), state.week, state.weekLimit);
+  $('#m-disc').style.setProperty('--spin', `${Math.max(1.2, Math.min(12, 48 / state.burn)).toFixed(2)}s`);
+  if (call) {
+    const s = document.createElement('div');
+    s.className = 'slip';
+    s.innerHTML = `<b>+${usd(call.cost, 3)}</b> ${call.model.name}, ${call.project}`;
+    $('#m-slips').prepend(s);
+    setTimeout(() => s.remove(), 2700);
+  }
+}
+
+// --------------------------------------------------------------------------- B. terminal
+const BLOCKS = ' ▏▎▍▌▋▊▉█';
+function tbar(frac, width) {
+  const f = Math.max(0, Math.min(1, frac)) * width, full = Math.floor(f), part = Math.round((f - full) * 8);
+  return '█'.repeat(full) + (full < width ? BLOCKS[part] : '') + '░'.repeat(Math.max(0, width - full - 1));
+}
+function termWidth(el, fallback) { const cw = 7.3; return Math.max(8, Math.min(fallback, Math.floor((el.clientWidth || 300) / cw) - 22)); }
+function renderTerm(call) {
+  const v = $('#t-spend');
+  v.textContent = usd(state.spend);
+  if (call && !reduced) { v.classList.remove('flash'); void v.offsetWidth; v.classList.add('flash'); }
+  const levels = '▁▂▃▄▅▆▇█', mx = Math.max(...DAILY);
+  $('#t-spark').innerHTML = DAILY.map((x) => `<span>${levels[Math.min(7, Math.floor(x / mx * 7.99))]}</span>`).join('');
+  const w = termWidth($('#t-models'), 30);
+  $('#t-bar5').innerHTML = `<span style="color:${state.win / state.winLimit > .85 ? 'var(--warn)' : 'var(--opus)'}">${tbar(state.win / state.winLimit, w)}</span>`;
+  $('#t-barw').innerHTML = `<span style="color:var(--sonnet)">${tbar(state.week / state.weekLimit, w)}</span>`;
+  $('#t-win').textContent = `${Math.round(state.win / state.winLimit * 100)}% ${usd(state.win)}`;
+  $('#t-week').textContent = `${Math.round(state.week / state.weekLimit * 100)}% ${usd(state.week, 0)}`;
+  $('#t-burn').textContent = `${usd(state.burn)}/h`;
+  const tot = MODELS.reduce((a, m) => a + m.cost, 0);
+  $('#t-models').innerHTML = MODELS.map((m) => `<div class="tb"><span class="l">${m.name.toLowerCase().replace(' ', '-').padEnd(11, ' ')}<span style="color:var(--${m.id})">${tbar(m.cost / MODELS[0].cost, w - 12)}</span></span><span class="r">${usd(m.cost).padStart(8)} <span class="dim">${String(Math.round(m.cost / tot * 100)).padStart(2)}%</span></span></div>`).join('').replace(/ {2,}/g, (s) => '&nbsp;'.repeat(s.length));
+  $('#t-projects').innerHTML = PROJECTS.slice(0, 5).map(([n, c]) => `<div class="tb"><span class="l">${n.padEnd(12, ' ')}<span class="dim">${tbar(c / PROJECTS[0][1], w - 13)}</span></span><span class="r">${usd(c)}</span></div>`).join('').replace(/ {2,}/g, (s) => '&nbsp;'.repeat(s.length));
+  const tail = $('#t-tail');
+  if (!tail.children.length) {
+    tail.innerHTML = state.feed.slice(0, 8).reverse().map(lineTerm).join('') + '<div><span class="cursor">&nbsp;</span></div>';
+  } else if (call) {
+    const d = document.createElement('div');
+    d.className = 'new';
+    d.innerHTML = lineTerm(call).replace(/^<div>|<\/div>$/g, '');
+    tail.insertBefore(d, tail.lastElementChild);
+    while (tail.children.length > 9) tail.firstElementChild.remove();
+  }
+  $('#t-status').innerHTML = `<span>◆ opus-5.5</span><span>atlas-api</span><span>window ${usd(state.win)} (${Math.round(state.win / state.winLimit * 100)}%)</span><span>today ${usd(state.today)}</span><span class="dim">read ${state.readAgo}s ago</span>`;
+}
+function lineTerm(c) {
+  return `<div><span class="dim">${c.time}</span>  <span style="color:var(--${c.model.id})">${c.model.name.toLowerCase().replace(' ', '-').padEnd(10, ' ')}</span> ${c.project.padEnd(12, ' ')} <span class="dim">cache ${tok(c.cache).padStart(5, ' ')} out ${String(c.out).padStart(5, ' ')}</span>  <b>+${usd(c.cost, 3)}</b></div>`;
+}
+
+// --------------------------------------------------------------------------- C. statement
+function guilloche() {
+  const svg = $('#b-guilloche');
+  const W = 1200, H = 900;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  let h = '';
+  for (let k = 0; k < 34; k++) {
+    let d = '';
+    for (let x = 0; x <= W; x += 12) {
+      const y = 60 + k * 25 + Math.sin(x / 70 + k * .45) * 18 + Math.sin(x / 23 + k) * 4;
+      d += (x ? 'L' : 'M') + x + ',' + y.toFixed(1);
+    }
+    h += `<path d="${d}" fill="none" stroke="currentColor" stroke-width=".8"/>`;
+  }
+  svg.innerHTML = h;
+}
+function renderBillStatic() {
+  $('#b-items').innerHTML = MODELS.map((m) => `<tr class="m"><td colspan="3"><i style="background:var(--b${m.c})"></i>${m.name}</td><td class="r">${usd(m.cost)}</td></tr>` +
+    ITEMS[m.id].map(([k, q, r]) => `<tr><td class="k">${k}</td><td class="r">${tok(q)}</td><td class="r">$${r < 1 ? r.toFixed(r < .1 ? 3 : 2) : r}</td><td class="r">${usd(q * r / 1e6)}</td></tr>`).join('')).join('');
+  const mx = Math.max(...DAILY);
+  $('#b-hist').innerHTML = DAILY.map((v, i) => `<i class="${i === 29 ? 'today' : ''}" style="height:${(v / mx * 100).toFixed(1)}%" title="${usd(v)}"></i>`).join('');
+}
+function renderBill(call) {
+  const [d, c] = state.spend.toFixed(2).split('.');
+  $('#b-due').innerHTML = `$${Number(d).toLocaleString('en-US')}<span class="c">.${c}</span>`;
+  $('#b-sub').textContent = usd(state.spend);
+  $('#b-value').textContent = usd(state.spend - 200);
+  $('#b-m5').style.width = `${Math.min(100, state.win / state.winLimit * 100)}%`;
+  $('#b-m5').classList.toggle('hot', state.win / state.winLimit > .85);
+  $('#b-mw').style.width = `${Math.min(100, state.week / state.weekLimit * 100)}%`;
+  $('#b-today').textContent = usd(state.today);
+  const tape = $('#b-tape');
+  const line = (x, isNew) => `<div class="ln${isNew ? ' new' : ''}"><span>${x.model.name}</span><span>${usd(x.cost, 3)}</span><small>${x.time.slice(0, 5)}, ${x.project}, ${tok(x.cache)} cached</small></div>`;
+  if (!tape.children.length) tape.innerHTML = state.feed.slice(0, 7).map((x) => line(x, false)).join('');
+  else if (call) { tape.insertAdjacentHTML('afterbegin', line(call, true)); while (tape.children.length > 7) tape.lastElementChild.remove(); }
+}
+
+// --------------------------------------------------------------------------- live simulation
+function makeCall(t) {
+  let x = rnd(), m = MODELS[0];
+  for (const mm of MODELS) { if ((x -= mm.w) <= 0) { m = mm; break; } }
+  const cost = m.avg * (.4 + rnd() * 1.4);
+  return { model: m, cost, project: PROJECTS[Math.floor(rnd() * rnd() * PROJECTS.length)][0], cache: 40e3 + rnd() * 160e3, out: Math.round(200 + rnd() * 1800), time: t };
+}
+for (let i = 0; i < 9; i++) { const d = new Date(Date.now() - (9 - i) * 47e3); state.feed.unshift(makeCall(d.toLocaleTimeString('en-GB'))); }
+function bindAll() {
+  document.querySelectorAll('[data-bind="burn"]').forEach((e) => { e.textContent = usd(state.burn); });
+  document.querySelectorAll('[data-bind="win"]').forEach((e) => { e.textContent = usd(state.win); });
+  document.querySelectorAll('[data-bind="week"]').forEach((e) => { e.textContent = usd(state.week, 0); });
+  document.querySelectorAll('[data-bind="winProj"]').forEach((e) => { e.textContent = usd(state.win + state.burn * state.resetMin / 60, 0); });
+  document.querySelectorAll('[data-bind="reset"]').forEach((e) => { e.textContent = `${Math.floor(state.resetMin / 60)} h ${state.resetMin % 60} m`; });
+  document.querySelectorAll('[data-bind="readAgo"]').forEach((e) => { e.textContent = e.closest('.acct') ? `${state.readAgo} s ago` : `Read ${state.readAgo} s ago`; });
+}
+function tick() {
+  if (paused) return;
+  const call = makeCall(now());
+  state.feed.unshift(call);
+  state.feed.length = Math.min(state.feed.length, 20);
+  state.spend += call.cost; state.win += call.cost; state.week += call.cost; state.today += call.cost;
+  call.model.cost += call.cost;
+  state.burn = Math.max(2, state.burn * .85 + call.cost * 60 * .15);
+  state.readAgo = 0;
+  renderMeter(call); renderTerm(call); renderBill(call); bindAll();
+}
+renderMeterStatic(); renderBillStatic(); guilloche();
+renderMeter(); renderTerm(); renderBill(); bindAll();
+setInterval(() => { state.readAgo += 1; if (state.readAgo % 60 === 0) state.resetMin = Math.max(0, state.resetMin - 1); bindAll(); }, 1000);
+setInterval(tick, 3200);
+addEventListener('resize', () => renderTerm());
+let d0 = 'meter', t0 = 'auto';
+try { d0 = localStorage.getItem('dirs.dir') || 'meter'; t0 = localStorage.getItem('dirs.theme') || 'auto'; } catch {}
+setTheme(t0); setDir(d0);
+</script>
+</body>
+</html>

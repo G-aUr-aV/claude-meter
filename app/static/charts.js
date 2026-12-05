@@ -298,6 +298,7 @@ export function calendar(host, { days, cost }, { fmtValue, fmtDay, fmtMonth }) {
   const lvl = levels(cost);
   ['Mon', '', 'Wed', '', 'Fri', '', ''].forEach((d, i) => d && text(svg, 0, top + i * (cell + gap) + cell - 2, d, 'tick'));
   let lastMonth = null;
+  let labelEnd = -Infinity;
   days.forEach((ms, i) => {
     const w = Math.floor(i / 7);
     const d = i % 7;
@@ -305,7 +306,9 @@ export function calendar(host, { days, cost }, { fmtValue, fmtDay, fmtMonth }) {
     const yy = top + d * (cell + gap);
     const mon = fmtMonth(ms);
     if (d === 0 && mon !== lastMonth) {
-      if (lastMonth !== null || w === 0) text(svg, x, 11, mon, 'tick');
+      // A month label needs room; a partial first month too close to the next one goes unlabelled.
+      const nextMonthSoon = w === 0 && fmtMonth(days[Math.min(days.length - 1, 14)]) !== mon;
+      if (x >= labelEnd && !nextMonthSoon) { text(svg, x, 11, mon, 'tick'); labelEnd = x + 30; }
       lastMonth = mon;
     }
     const r = el('rect', { x, y: yy, width: cell, height: cell, rx: 2.5, class: 'cell', fill: `var(--heat-${lvl(cost[i])})` }, svg);
@@ -368,4 +371,97 @@ export function miniColumns(host, items, { height = 64, color = 'var(--ink-3)', 
     const hit = el('rect', { x: band * i, y: 0, width: band, height: H, class: 'hit' }, svg);
     if (tip) bindHover(hit, (e) => showTip(e, (t) => tip(t, d)));
   });
+}
+
+// ------------------------------------------------------------------ odometer
+
+// Digits on rolling wheels; the cents wheels are red. Leading zeros stay on the wheels but dim.
+export function odometer(host, value, { digits = 4, unit = '', label } = {}) {
+  const v = Math.max(0, value || 0);
+  const intDigits = Math.max(digits, String(Math.floor(v)).length);
+  const ds = v.toFixed(2).padStart(intDigits + 3, '0').replace('.', '').split('').map(Number);
+  if (!host._w || host._w.length !== ds.length) {
+    host.replaceChildren();
+    host._w = [];
+    ds.forEach((_, i) => {
+      if (i === intDigits) {
+        const p = document.createElement('span');
+        p.className = 'pt';
+        p.textContent = '.';
+        host.appendChild(p);
+      }
+      const w = document.createElement('span');
+      w.className = 'wheel' + (i >= intDigits ? ' red' : '');
+      const strip = document.createElement('span');
+      strip.className = 'strip';
+      for (let d = 0; d < 10; d++) {
+        const s = document.createElement('span');
+        s.textContent = String(d);
+        strip.appendChild(s);
+      }
+      w.appendChild(strip);
+      host.appendChild(w);
+      host._w.push(strip);
+    });
+    if (unit) {
+      const u = document.createElement('span');
+      u.className = 'unit';
+      u.textContent = unit;
+      host.appendChild(u);
+    }
+  }
+  const firstSignificant = ds.slice(0, intDigits - 1).findIndex((d) => d !== 0);
+  const lead = firstSignificant < 0 ? intDigits - 1 : firstSignificant;
+  host._w.forEach((strip, i) => {
+    strip.style.transform = `translateY(${-ds[i] * 10}%)`;
+    strip.parentNode.classList.toggle('lead', i < lead);
+  });
+  host.setAttribute('aria-label', label || `$${v.toFixed(2)}`);
+}
+
+// ------------------------------------------------------------------ gauge
+
+function polar(cx, cy, r, t) {
+  const a = Math.PI * (1 - t);
+  return [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+}
+
+function arc(cx, cy, r, t0, t1) {
+  const [x0, y0] = polar(cx, cy, r, t0);
+  const [x1, y1] = polar(cx, cy, r, t1);
+  return `M${x0},${y0} A${r},${r} 0 0 1 ${x1},${y1}`;
+}
+
+// A half dial in a 220×124 viewBox. With a limit, the scale runs to 125% of it and the red zone starts at 85%.
+export function gauge(svg, value, limit, label) {
+  const cx = 110;
+  const cy = 112;
+  const r = 88;
+  const max = limit > 0 ? limit * 1.25 : Math.max(value * 1.25, 1);
+  if (svg._limit !== limit) {
+    svg.replaceChildren();
+    el('path', { class: 'arc', d: arc(cx, cy, r, 0, 1) }, svg);
+    if (limit > 0) el('path', { class: 'zone', d: arc(cx, cy, r, 0.85 / 1.25, 1) }, svg);
+    for (let i = 0; i <= 25; i++) {
+      const t = i / 25;
+      const major = i % 5 === 0;
+      const [x0, y0] = polar(cx, cy, r - 14, t);
+      const [x1, y1] = polar(cx, cy, r - (major ? 26 : 20), t);
+      el('line', { class: `tick${major ? ' major' : ''}`, x1: x0, y1: y0, x2: x1, y2: y1 }, svg);
+    }
+    text(svg, polar(cx, cy, r - 38, 0)[0], cy, '$0', 'lbl', 'start');
+    if (limit > 0) {
+      const [lx, ly] = polar(cx, cy, r - 40, 1 / 1.25);
+      text(svg, lx, ly + 4, 'limit', 'lbl', 'middle');
+    }
+    svg._f = el('path', { class: 'fill', d: arc(cx, cy, r + 12, 0, 0.001) }, svg);
+    svg._n = el('g', { class: 'needle' }, svg);
+    el('line', { x1: cx, y1: cy, x2: cx, y2: cy - r + 6 }, svg._n);
+    el('circle', { class: 'hub', cx, cy, r: 6 }, svg);
+    svg._limit = limit;
+  }
+  const t = Math.min(Math.max(value, 0) / max, 1);
+  svg._n.style.transform = `rotate(${-90 + 180 * t}deg)`;
+  svg._f.setAttribute('d', arc(cx, cy, r + 12, 0, Math.max(t, 0.001)));
+  svg.setAttribute('aria-label', label);
 }

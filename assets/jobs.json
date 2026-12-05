@@ -1,0 +1,63 @@
+[
+  {
+    "html": "<style>html,body{margin:0;background:transparent}.t{position:relative;margin:46px 50px;width:412px;height:412px;border-radius:92px;overflow:hidden;box-shadow:0 14px 26px -8px rgb(38 48 46/.42),0 3px 6px rgb(30 38 36/.2)}.t object{display:block;width:100%;height:100%}.t::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 2px 0 rgb(255 255 255/.55),inset 0 0 0 1.5px rgb(255 255 255/.25)}</style><div class=t><object type=image/svg+xml data=app-icon.svg></object></div>",
+    "out": "../app/static/icon-512.png",
+    "width": 512,
+    "height": 512,
+    "transparent": true,
+    "wait": 600
+  },
+  {
+    "html": "<style>html,body{margin:0;background:transparent}.t{position:relative;margin:46px 50px;width:412px;height:412px;border-radius:92px;overflow:hidden;box-shadow:0 14px 26px -8px rgb(38 48 46/.42),0 3px 6px rgb(30 38 36/.2)}.t object{display:block;width:100%;height:100%}.t::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 2px 0 rgb(255 255 255/.55),inset 0 0 0 1.5px rgb(255 255 255/.25)}</style><div class=t><object type=image/svg+xml data=app-icon.svg></object></div>",
+    "out": "../app/static/icon-192.png",
+    "width": 512,
+    "height": 512,
+    "scale": 0.375,
+    "transparent": true,
+    "wait": 600
+  },
+  {
+    "html": "<style>html,body{margin:0}object{display:block}</style><object type=image/svg+xml data=app-icon.svg width=512 height=512></object>",
+    "out": "../app/static/icon-maskable-512.png",
+    "width": 512,
+    "height": 512,
+    "wait": 600
+  },
+  {
+    "html": "<style>html,body{margin:0}object{display:block}</style><object type=image/svg+xml data=app-icon.svg width=512 height=512></object>",
+    "out": "../app/static/apple-touch-icon.png",
+    "width": 512,
+    "height": 512,
+    "scale": 0.3515625,
+    "wait": 600
+  },
+  {
+    "html": "<style>html,body{margin:0;background:transparent}img{display:block}</style><img src=../app/static/favicon.svg width=64 height=64>",
+    "out": "../app/static/favicon.png",
+    "width": 64,
+    "height": 64,
+    "transparent": true
+  },
+  {
+    "url": "http://localhost:8790/",
+    "out": "../app/static/screenshots/overview-wide.webp",
+    "width": 1280,
+    "height": 800,
+    "localStorage": {
+      "cm.theme": "\"light\""
+    },
+    "wait": 3000
+  },
+  {
+    "url": "http://localhost:8790/",
+    "out": "../app/static/screenshots/overview-narrow.webp",
+    "width": 390,
+    "height": 844,
+    "scale": 2,
+    "mobile": true,
+    "localStorage": {
+      "cm.theme": "\"light\""
+    },
+    "wait": 3000
+  }
+]

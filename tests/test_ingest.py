@@ -2,9 +2,11 @@ import json
 
 import pytest
 
+from app import db
+from app.ingest import Ingestor
 from app.pricing import PriceBook, bundled_entries, merge_entries
 
-from .conftest import assistant, ms, tracker, user, write
+from .conftest import assistant, ms, refusal, tracker, user, write
 
 
 def rows(ing, where="1=1"):
@@ -200,6 +202,18 @@ def test_price_change_reprices_stored_rows(env, ingestor):
     assert rows(ingestor)[0]["cost"] == pytest.approx(3.0)
 
 
+def test_each_iteration_is_priced_as_its_own_request(env, ingestor):
+    # Two 80k-token Haiku 5.5 attempts: each is under the 100k tier, though their sum is over it.
+    projects, _ = env
+    rec = assistant("s1", "m1", 0, model="claude-haiku-5-5", inp=160_000, out=2_000)
+    rec["message"]["usage"]["iterations"] = [{"input_tokens": 80_000, "output_tokens": 1_000}] * 2
+    write(projects / "p" / "s1.jsonl", [rec])
+    ingestor.run_cycle()
+    assert [r["key"] for r in rows(ingestor)] == ["m1:req_m1", "m1:req_m1:1"]
+    total = ingestor.conn.execute("SELECT SUM(cost) FROM messages").fetchone()[0]
+    assert total == pytest.approx(2 * (80_000 * 0.1 + 1_000 * 0.5) / 1e6)
+
+
 def test_worktrees_roll_up_to_their_repository(env, ingestor):
     projects, _ = env
     write(projects / "p" / "s1.jsonl", [
@@ -215,3 +229,32 @@ def test_cost_state_snapshot_time_comes_from_the_preceding_line(env, ingestor):
     write(projects / "p" / "s1.jsonl", [assistant("s1", "m1", 7), tracker("s1", 0, 0.0, {})])
     ingestor.run_cycle()
     assert ingestor.conn.execute("SELECT snapshot_ts FROM tracker_snapshots").fetchone()[0] == ms(7)
+
+
+def test_limit_refusals_keep_the_first_refusal_per_window(env, ingestor):
+    projects, _ = env
+    write(projects / "p" / "s1.jsonl", [
+        assistant("s1", "m1", 0),
+        refusal("s1", 12, "five_hour", 300), refusal("s1", 10, "five_hour", 300),
+        refusal("s1", 11, "seven_day", 900, status="allowed_warning"),
+    ])
+    ingestor.run_cycle()
+    hits = [tuple(r) for r in ingestor.conn.execute("SELECT type, resets_at, ts, session_id FROM limit_hits")]
+    assert hits == [("five_hour", ms(300), ms(10), "s1")]
+    assert len(rows(ingestor)) == 1  # the refusal itself is not a billed request
+
+
+def test_files_indexed_before_limits_were_read_get_scanned_once(env, ingestor):
+    projects, settings = env
+    write(projects / "p" / "s1.jsonl", [assistant("s1", "m1", 0), refusal("s1", 10, "five_hour", 300)])
+    ingestor.run_cycle()
+    with ingestor.conn:
+        ingestor.conn.execute("DELETE FROM limit_hits")
+        db.set_meta(ingestor.conn, "ingest_version", 1)
+    again = Ingestor(settings)
+    try:
+        again.run_cycle()
+        assert [tuple(r) for r in again.conn.execute("SELECT type, ts FROM limit_hits")] == [("five_hour", ms(10))]
+        assert db.get_meta(again.conn, "ingest_version") == 2
+    finally:
+        again.conn.close()

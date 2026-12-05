@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "Claude Meter",
+  "short_name": "Meter",
+  "description": "What your Claude Code usage would cost at Claude API prices, and how close you are to your plan's limits.",
+  "lang": "en",
+  "categories": ["developer", "utilities"],
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#d3d9d7",
+  "theme_color": "#d3d9d7",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Sessions", "url": "/#sessions", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Pricing and plan", "url": "/#pricing", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ],
+  "screenshots": [
+    { "src": "/screenshots/overview-wide.webp", "sizes": "1280x800", "type": "image/webp", "form_factor": "wide", "label": "Spend on the odometer, with the 5-hour and weekly limit dials" },
+    { "src": "/screenshots/overview-narrow.webp", "sizes": "780x1688", "type": "image/webp", "form_factor": "narrow", "label": "The meter on a phone" }
+  ]
+}

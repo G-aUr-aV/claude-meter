@@ -4,8 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Claude Meter</title>
-  <meta name="description" content="What your Claude Code usage would cost at Claude API prices.">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta name="description" content="What your Claude Code usage would cost at Claude API prices, and how close you are to your plan's limits.">
+  <meta name="theme-color" content="#d3d9d7">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/favicon.png" sizes="64x64" type="image/png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" href="fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/barlow-semi-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script>
     (function () {
@@ -13,33 +19,32 @@
       try { t = JSON.parse(localStorage.getItem('cm.theme')); } catch (e) {}
       if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', t);
+      document.querySelector('meta[name="theme-color"]').setAttribute('content', t === 'dark' ? '#202427' : '#d3d9d7');
     })();
   </script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#overview" aria-label="Claude Meter home">
-      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
-        <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--brand-1)"/><stop offset="1" stop-color="var(--brand-2)"/></linearGradient></defs>
-        <rect width="32" height="32" rx="9" fill="url(#bg)"/>
-        <path d="M8.5 20.5a7.5 7.5 0 0 1 15 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>
-        <path d="M8.5 20.5a7.5 7.5 0 0 1 11.2-6.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
-        <path d="M16 20.5l4.6-5.4" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
-        <circle cx="16" cy="20.5" r="1.9" fill="#fff"/>
+    <a class="brand" href="#overview" aria-label="Claude Meter, overview">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+        <rect x="1" y="1" width="28" height="28" rx="8" fill="var(--well)"/>
+        <rect x="5.5" y="10.5" width="5.5" height="9" rx="1.5" fill="var(--wheel)"/>
+        <rect x="12.25" y="10.5" width="5.5" height="9" rx="1.5" fill="var(--wheel)"/>
+        <rect x="19" y="10.5" width="5.5" height="9" rx="1.5" fill="var(--wheel-red)"/>
       </svg>
-      <span class="brand-name">Claude <b>Meter</b></span>
+      <span>Claude Meter</span>
     </a>
     <nav class="tabs" aria-label="Sections">
       <a href="#overview" data-tab="overview">Overview</a>
       <a href="#sessions" data-tab="sessions">Sessions</a>
-      <a href="#pricing" data-tab="pricing">Pricing &amp; plan</a>
+      <a href="#pricing" data-tab="pricing">Pricing and plan</a>
       <a href="#system" data-tab="system">System</a>
     </nav>
     <div class="top-actions">
       <button class="sync" id="sync" type="button" title="Index status">
-        <i class="dot"></i><span id="sync-label">Connecting…</span>
+        <i class="lamp"></i><span id="sync-label">Connecting</span>
       </button>
-      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch theme">
+      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch between light and dark">
         <svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         <svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.3 8.3 0 1 0 10.6 10.6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       </button>
@@ -48,18 +53,18 @@
 
   <div class="filterbar" id="filterbar">
     <div class="seg" id="presets" role="group" aria-label="Date range">
-      <button data-preset="today">Today</button>
-      <button data-preset="7d">7D</button>
-      <button data-preset="30d">30D</button>
-      <button data-preset="90d">90D</button>
-      <button data-preset="mtd">MTD</button>
-      <button data-preset="ytd">YTD</button>
-      <button data-preset="all">All</button>
-      <button data-preset="custom" id="custom-btn">Custom</button>
+      <button type="button" data-preset="today">Today</button>
+      <button type="button" data-preset="7d">7 days</button>
+      <button type="button" data-preset="30d">30 days</button>
+      <button type="button" data-preset="90d">90 days</button>
+      <button type="button" data-preset="mtd">Month</button>
+      <button type="button" data-preset="ytd">Year</button>
+      <button type="button" data-preset="all">All</button>
+      <button type="button" data-preset="custom">Custom</button>
     </div>
     <div class="custom-range" id="custom-range" hidden>
       <input type="date" id="custom-from" aria-label="From date">
-      <span class="muted">→</span>
+      <span>to</span>
       <input type="date" id="custom-to" aria-label="To date">
       <button class="btn small" id="custom-apply" type="button">Apply</button>
     </div>
@@ -79,114 +84,129 @@
     <section class="view" id="view-overview" data-view="overview">
       <div class="empty-state" id="empty-state" hidden>
         <div class="empty-card">
-          <div class="spinner" aria-hidden="true"></div>
-          <h2 id="empty-title">Reading your transcripts…</h2>
+          <div class="disc-window" aria-hidden="true"><div class="disc-tilt"><div class="disc" style="--spin:2.4s"></div></div></div>
+          <h2 id="empty-title">Reading your transcripts</h2>
           <p id="empty-body">The first pass indexes every session once. After that only new lines are read.</p>
-          <div class="meter-track wide"><div class="meter-fill" id="empty-progress" style="width:0%"></div></div>
+          <div class="trough"><i id="empty-progress" style="width:0%"></i></div>
         </div>
       </div>
 
       <div class="grid">
-        <article class="card hero span-5">
-          <div class="hero-top">
-            <span class="eyebrow">API-equivalent spend</span>
-            <span class="pill" id="hero-range">Last 30 days</span>
+        <article class="face hero span-8">
+          <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+          <div class="slips" id="slips" aria-live="polite"></div>
+          <header>
+            <h2 id="hero-title">Spend at API prices</h2>
+            <p class="sub">What these Claude Code calls would cost at Claude API list prices</p>
+          </header>
+          <div class="hero-row">
+            <div>
+              <div class="odo big" id="hero-odo" role="img"></div>
+              <p class="hero-delta" id="hero-delta"></p>
+              <p class="hero-split" id="hero-split"></p>
+            </div>
+            <div class="disc-box">
+              <div class="disc-window" aria-hidden="true"><div class="disc-tilt"><div class="disc" id="disc"></div></div></div>
+              <p class="disc-cap" id="disc-cap"></p>
+            </div>
           </div>
-          <div class="hero-value" id="hero-value">—</div>
-          <div class="hero-delta" id="hero-delta"></div>
-          <div class="hero-split" id="hero-split"></div>
-          <div class="hero-spark" id="hero-spark"></div>
-          <div class="hero-foot muted" id="hero-foot"></div>
+          <div class="tape"><div id="tape"></div><p id="tape-cap">The last 24 hours, by hour</p></div>
+          <div class="regs" id="regs"></div>
+          <p class="hero-foot" id="hero-foot"></p>
         </article>
 
-        <div class="kpis span-7" id="kpis"></div>
+        <article class="face gauge-face span-4">
+          <header class="face-head"><div><h3>5-hour window</h3><p class="sub">Your whole account, every project</p></div></header>
+          <svg class="gauge" id="g5" viewBox="0 0 220 124" role="img"></svg>
+          <div class="gauge-read"><b id="g5-value">$0.00</b><span id="g5-of"></span></div>
+          <p class="gauge-foot" id="g5-foot"></p>
+          <div class="win-strip"><div id="g5-windows"></div><p>Your last 12 windows, red where Claude refused requests</p></div>
+        </article>
 
-        <article class="card span-12">
-          <header class="card-head">
+        <article class="face gauge-face span-4">
+          <header class="face-head"><div><h3>This week</h3><p class="sub">The weekly limit, your whole account</p></div></header>
+          <svg class="gauge" id="gw" viewBox="0 0 220 124" role="img"></svg>
+          <div class="gauge-read"><b id="gw-value">$0.00</b><span id="gw-of"></span></div>
+          <p class="gauge-foot" id="gw-foot"></p>
+        </article>
+
+        <article class="face span-12">
+          <header class="face-head">
             <div>
               <h3>Spend over time</h3>
-              <p class="sub" id="main-sub">Stacked by model</p>
+              <p class="sub" id="main-sub">By model</p>
             </div>
-            <div class="card-tools">
-              <div class="seg small" id="metric-seg" role="group" aria-label="Metric">
-                <button data-metric="cost">Cost</button>
-                <button data-metric="tokens">Tokens</button>
+            <div class="tools">
+              <div class="seg small" id="metric-seg" role="group" aria-label="Measure">
+                <button type="button" data-metric="cost">Cost</button>
+                <button type="button" data-metric="tokens">Tokens</button>
               </div>
               <div class="seg small" id="split-seg" role="group" aria-label="Break down by">
-                <button data-split="model">Model</button>
-                <button data-split="type">Token type</button>
-                <button data-split="project">Project</button>
+                <button type="button" data-split="model">Model</button>
+                <button type="button" data-split="type">Token type</button>
+                <button type="button" data-split="project">Project</button>
               </div>
               <div class="seg small" id="unit-seg" role="group" aria-label="Bucket size">
-                <button data-unit="auto">Auto</button>
-                <button data-unit="hour">H</button>
-                <button data-unit="day">D</button>
-                <button data-unit="week">W</button>
-                <button data-unit="month">M</button>
+                <button type="button" data-unit="auto">Auto</button>
+                <button type="button" data-unit="hour" title="Hourly">Hour</button>
+                <button type="button" data-unit="day" title="Daily">Day</button>
+                <button type="button" data-unit="week" title="Weekly">Week</button>
+                <button type="button" data-unit="month" title="Monthly">Month</button>
               </div>
-              <button class="icon-btn small" id="table-toggle" type="button" aria-pressed="false" title="Show as table" aria-label="Show as table">
+              <button class="icon-btn small" id="table-toggle" type="button" aria-pressed="false" title="Show as a table" aria-label="Show as a table">
                 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10" stroke="currentColor" stroke-width="1.7"/></svg>
               </button>
             </div>
           </header>
           <div class="chart-host" id="main-chart"></div>
-          <div class="table-host" id="main-table" hidden></div>
+          <div id="main-table" hidden></div>
           <div class="legend" id="main-legend"></div>
         </article>
 
-        <article class="card span-7">
-          <header class="card-head">
+        <article class="face span-5">
+          <header class="face-head">
+            <div>
+              <h3 id="month-title">This month</h3>
+              <p class="sub" id="month-sub">Running total against your plan</p>
+            </div>
+          </header>
+          <div class="month-stats" id="month-stats"></div>
+          <div class="chart-host" id="month-chart"></div>
+          <div class="plan-value" id="plan-value"></div>
+        </article>
+
+        <article class="face span-7">
+          <header class="face-head">
             <div>
               <h3>Where the money goes</h3>
-              <p class="sub">Share of tokens versus share of cost, by token type. Darker costs more per token.</p>
+              <p class="sub">Share of tokens against share of cost, by token type. Darker costs more per token.</p>
             </div>
           </header>
-          <div class="econ" id="econ"></div>
+          <div id="econ"></div>
         </article>
 
-        <article class="card span-5" id="block-card">
-          <header class="card-head">
-            <div>
-              <h3>5-hour window</h3>
-              <p class="sub">Subscription limits meter usage in 5-hour windows</p>
-            </div>
-          </header>
-          <div id="block"></div>
-        </article>
-
-        <article class="card span-7">
-          <header class="card-head">
+        <article class="face span-7">
+          <header class="face-head">
             <div>
               <h3>Models</h3>
-              <p class="sub">Tokens and cost per model in this range</p>
+              <p class="sub">Tokens and cost per model. Select a row to filter.</p>
             </div>
           </header>
           <div class="table-wrap" id="models"></div>
         </article>
 
-        <article class="card span-5">
-          <header class="card-head">
-            <div>
-              <h3 id="month-title">This month</h3>
-              <p class="sub" id="month-sub">Cumulative spend against your plan</p>
-            </div>
-          </header>
-          <div class="month-stats" id="month-stats"></div>
-          <div class="chart-host" id="month-chart"></div>
-        </article>
-
-        <article class="card span-7">
-          <header class="card-head">
+        <article class="face span-5">
+          <header class="face-head">
             <div>
               <h3>Projects</h3>
-              <p class="sub">Git worktrees roll up into their repository</p>
+              <p class="sub">Git worktrees count toward their repository</p>
             </div>
           </header>
           <div class="rank" id="projects"></div>
         </article>
 
-        <article class="card span-5">
-          <header class="card-head">
+        <article class="face span-5">
+          <header class="face-head">
             <div>
               <h3>When you work</h3>
               <p class="sub">Spend by weekday and hour, your local time</p>
@@ -196,29 +216,29 @@
           <div class="heat-legend" id="punch-legend"></div>
         </article>
 
-        <article class="card span-12">
-          <header class="card-head">
+        <article class="face span-7">
+          <header class="face-head">
             <div>
               <h3>Daily spend</h3>
-              <p class="sub" id="calendar-sub">The 12 months up to the end of the selected range</p>
+              <p class="sub" id="calendar-sub">The 12 months up to the end of the range</p>
             </div>
             <div class="heat-legend" id="cal-legend"></div>
           </header>
           <div class="chart-host calendar-host" id="calendar"></div>
         </article>
 
-        <article class="card span-6">
-          <header class="card-head">
+        <article class="face span-7">
+          <header class="face-head">
             <div>
               <h3>Who spends it</h3>
-              <p class="sub">Main conversation, subagents, and calls never written to transcripts</p>
+              <p class="sub">The main conversation, subagents, and calls never written to a transcript</p>
             </div>
           </header>
           <div id="attribution"></div>
         </article>
 
-        <article class="card span-6">
-          <header class="card-head">
+        <article class="face span-5">
+          <header class="face-head">
             <div>
               <h3>Tool calls</h3>
               <p class="sub" id="tools-sub">What Claude reached for</p>
@@ -231,13 +251,13 @@
 
     <!-- ============================================================ SESSIONS -->
     <section class="view" id="view-sessions" data-view="sessions" hidden>
-      <article class="card">
-        <header class="card-head">
+      <article class="face">
+        <header class="face-head">
           <div>
-            <h3>Sessions</h3>
-            <p class="sub" id="sessions-sub">Every conversation in the selected range</p>
+            <h2>Sessions</h2>
+            <p class="sub" id="sessions-sub">Every conversation in the range</p>
           </div>
-          <div class="card-tools">
+          <div class="tools">
             <label class="search">
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
               <input type="search" id="s-q" placeholder="Search titles, prompts, projects, branches" aria-label="Search sessions">
@@ -278,42 +298,43 @@
     <!-- ============================================================ PRICING -->
     <section class="view" id="view-pricing" data-view="pricing" hidden>
       <div class="grid">
-        <article class="card span-5">
-          <header class="card-head">
+        <article class="face span-5">
+          <header class="face-head">
             <div>
-              <h3>Your plan</h3>
+              <h2>Your plan</h2>
               <p class="sub">Used to show what your subscription is worth at API prices</p>
             </div>
           </header>
           <form class="form" id="settings-form">
             <label class="field"><span>Plan</span><select id="set-plan"></select></label>
-            <label class="field"><span>Monthly price (USD)</span><input type="number" min="0" step="1" id="set-price" inputmode="decimal"></label>
-            <label class="field"><span>Monthly budget alert (USD, optional)</span><input type="number" min="0" step="1" id="set-budget" placeholder="None" inputmode="decimal"></label>
-            <div class="form-foot"><button class="btn" type="submit">Save</button><span class="muted" id="settings-saved"></span></div>
+            <label class="field"><span>Monthly price in USD</span><input type="number" min="0" step="1" id="set-price" inputmode="decimal"></label>
+            <label class="field"><span>Monthly budget alert in USD (optional)</span><input type="number" min="0" step="1" id="set-budget" placeholder="None" inputmode="decimal"></label>
+            <div class="form-foot"><button class="btn" type="submit">Save plan</button><span class="muted" id="settings-saved" role="status"></span></div>
           </form>
         </article>
-        <article class="card span-7">
-          <header class="card-head">
+        <article class="face span-7">
+          <header class="face-head">
             <div>
-              <h3>How cost is computed</h3>
+              <h2>How cost is computed</h2>
               <p class="sub">Per API response, at Anthropic's first-party API list prices</p>
             </div>
           </header>
           <ul class="rules">
             <li><b>Five token classes</b>, each at its own rate: input, output, 5-minute cache writes, 1-hour cache writes and cache reads.</li>
-            <li><b>Prompt-size tiers</b> (e.g. Claude Haiku 5.5 above 100K tokens) apply to the whole request, output included, once input plus cache reads and writes cross the threshold.</li>
+            <li><b>Prompt-size tiers</b> (for example Claude Haiku 5.5 above 100K tokens) apply to the whole request, output included, once input plus cache reads and writes cross the threshold. Each retry or fallback attempt is its own request.</li>
             <li><b>Fast mode</b> and <b>US-only inference</b> multiply every token class. Web search adds $10 per 1,000 searches.</li>
             <li><b>Duplicate log lines</b> for one response are merged by taking the largest value of each counter, because early streaming lines carry partial usage.</li>
             <li><b>Unlogged calls</b> (off by default) estimate calls Claude Code's own cost tracker counted but never wrote to a transcript. The tracker is one counter per app process, so the estimate is the tracker minus every logged call in that same run, per model, priced at the rates below.</li>
+            <li><b>Limits</b> are learned from the requests Claude refused when you reached a limit: the 5-hour and weekly marks are the median spend at your last five refusals of each kind.</li>
           </ul>
         </article>
-        <article class="card span-12">
-          <header class="card-head">
+        <article class="face span-12">
+          <header class="face-head">
             <div>
-              <h3>Price table</h3>
+              <h2>Price table</h2>
               <p class="sub" id="pricing-sub">USD per million tokens</p>
             </div>
-            <div class="card-tools">
+            <div class="tools">
               <button class="btn ghost small" id="pricing-refresh" type="button">Refresh from LiteLLM</button>
             </div>
           </header>
@@ -326,22 +347,22 @@
     <!-- ============================================================ SYSTEM -->
     <section class="view" id="view-system" data-view="system" hidden>
       <div class="grid">
-        <article class="card span-7">
-          <header class="card-head">
+        <article class="face span-7">
+          <header class="face-head">
             <div>
-              <h3>Index</h3>
-              <p class="sub">Checkpointed per file: each pass reads only bytes appended since the last one</p>
+              <h2>Index</h2>
+              <p class="sub">Checkpointed per file: each pass reads only the bytes added since the last one</p>
             </div>
-            <div class="card-tools"><button class="btn ghost small" id="rescan" type="button">Scan now</button></div>
+            <div class="tools"><button class="btn ghost small" id="rescan" type="button">Scan now</button></div>
           </header>
           <div class="stat-grid" id="sys-stats"></div>
         </article>
-        <article class="card span-5">
-          <header class="card-head"><div><h3>Sources</h3><p class="sub">Mounted transcript folders</p></div></header>
+        <article class="face span-5">
+          <header class="face-head"><div><h2>Sources</h2><p class="sub">Mounted transcript folders</p></div></header>
           <div id="sys-sources"></div>
         </article>
-        <article class="card span-12">
-          <header class="card-head"><div><h3>Recent errors</h3><p class="sub">Problems reading files or refreshing prices</p></div></header>
+        <article class="face span-12">
+          <header class="face-head"><div><h2>Recent errors</h2><p class="sub">Problems reading files or refreshing prices</p></div></header>
           <div id="sys-errors"></div>
         </article>
       </div>
@@ -349,14 +370,13 @@
   </main>
 
   <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
-  <aside class="drawer" id="drawer" aria-label="Session details" hidden>
+  <aside class="drawer" id="drawer" aria-label="Session details" role="dialog" hidden>
     <header class="drawer-head">
       <div class="drawer-title">
-        <span class="eyebrow">Session</span>
-        <h2 id="d-title">—</h2>
+        <h2 id="d-title">Session</h2>
         <div class="drawer-meta" id="d-meta"></div>
       </div>
-      <button class="icon-btn" id="drawer-close" type="button" aria-label="Close">
+      <button class="icon-btn" id="drawer-close" type="button" aria-label="Close session">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </button>
     </header>

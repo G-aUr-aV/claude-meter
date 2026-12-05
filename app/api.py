@@ -17,11 +17,10 @@ router = APIRouter()
 PLANS = {
     "api": {"label": "Pay as you go (API)", "price": 0},
     "pro": {"label": "Claude Pro", "price": 20},
-    "max5": {"label": "Claude Max 5×", "price": 100},
-    "max20": {"label": "Claude Max 20×", "price": 200},
-    "team_standard": {"label": "Claude Team, standard seat (annual)", "price": 20},
-    "team_standard_monthly": {"label": "Claude Team, standard seat (monthly)", "price": 25},
-    "team": {"label": "Claude Team, premium seat", "price": 150},
+    "max5": {"label": "Claude Max", "price": 100},
+    "max20": {"label": "Claude Ultra (was Max 20×)", "price": 200},
+    "team_standard": {"label": "Claude Team, Standard seat", "price": 25},
+    "team": {"label": "Claude Team, Premium seat", "price": 125},
     "custom": {"label": "Custom", "price": None},
 }
 DEFAULT_SETTINGS = {"plan": "max20", "plan_price": 200, "monthly_budget": None}
@@ -105,7 +104,14 @@ def activity(request: Request, start: int | None = Common["start"], end: int | N
              unlogged: bool = Common["unlogged"], tz: str | None = Common["tz"]) -> dict[str, Any]:
     _, conn = _ctx(request)
     f = _filters(request, start, end, project, model, unlogged, tz)
-    return {"heatmap": queries.heatmap(conn, f), "blocks": queries.blocks(conn, f)}
+    return {"heatmap": queries.heatmap(conn, f)}
+
+
+@router.get("/limits")
+def limits(request: Request, unlogged: bool = Common["unlogged"]) -> dict[str, Any]:
+    """Plan limits for the whole account, so range, project and model filters don't apply."""
+    _, conn = _ctx(request)
+    return queries.limits(conn, Filters(unlogged=unlogged))
 
 
 @router.get("/sessions")
@@ -147,10 +153,13 @@ def pricing(request: Request) -> dict[str, Any]:
         rows.append({"model": name, "label": queries.model_label(name), "used": n > 0, "cost": cost or 0.0,
                      "messages": n, **price.to_dict()})
     rows.sort(key=lambda r: (not r["used"], -(r["cost"] or 0), r["model"]))
+    estimated = [{"model": r[0], "priced_as": book.canonical(r[0]), "messages": r[1]} for r in conn.execute(
+        "SELECT model, COUNT(*) FROM messages WHERE kind = 'logged' AND priced = 1 GROUP BY model")
+        if book.estimated(r[0])]
     return {"source": book.source, "fetched_at": book.fetched_at, "hash": book.hash,
             "checked_at": ingestor.status.get("pricing_checked_at"), "error": ingestor.status.get("pricing_error"),
             "refresh_hours": request.app.state.settings.pricing_refresh_hours,
-            "models": rows, "unpriced": unpriced}
+            "models": rows, "unpriced": unpriced, "estimated": estimated}
 
 
 @router.post("/pricing/refresh")
@@ -175,6 +184,8 @@ def status(request: Request) -> dict[str, Any]:
                          "COALESCE(SUM(lines),0) lines FROM files").fetchone()
     rows = conn.execute("SELECT COUNT(*) n, COUNT(CASE WHEN kind='unlogged' THEN 1 END) unlogged, "
                         "COUNT(DISTINCT session_id) sessions, MIN(ts) first_ts, MAX(ts) last_ts FROM messages").fetchone()
+    latest = conn.execute("SELECT ts, cost, price_model, project FROM messages WHERE kind = 'logged' "
+                          "ORDER BY ts DESC LIMIT 1").fetchone()
     try:
         db_bytes = sum(os.path.getsize(p) for p in (s.db_path, f"{s.db_path}-wal") if os.path.exists(p))
     except OSError:
@@ -187,13 +198,22 @@ def status(request: Request) -> dict[str, Any]:
         "trackers": conn.execute("SELECT COUNT(DISTINCT session_id) FROM tracker_snapshots").fetchone()[0],
         "pricing": {"source": ingestor.pricebook.source, "fetched_at": ingestor.pricebook.fetched_at,
                     "models": len(ingestor.pricebook.models)},
+        "latest": {**dict(latest), "label": queries.model_label(latest["price_model"]),
+                   "project_label": queries.project_label(latest["project"])} if latest else None,
     }
 
 
 @router.get("/settings")
 def get_settings(request: Request) -> dict[str, Any]:
     _, conn = _ctx(request)
-    return {"settings": {**DEFAULT_SETTINGS, **(db.get_meta(conn, "settings", {}) or {})}, "plans": PLANS}
+    return {"settings": _settings(db.get_meta(conn, "settings", {}) or {}), "plans": PLANS}
+
+
+def _settings(saved: dict[str, Any]) -> dict[str, Any]:
+    out = {**DEFAULT_SETTINGS, **saved}
+    if out["plan"] not in PLANS:  # a plan this version no longer lists keeps its price as a custom plan
+        out["plan"] = "custom"
+    return out
 
 
 @router.put("/settings")
@@ -217,7 +237,7 @@ def put_settings(request: Request, body: dict[str, Any] = Body(...)) -> dict[str
         current.update(clean)
         db.set_meta(ingestor.conn, "settings", current)
         ingestor.conn.commit()
-    return {"settings": {**DEFAULT_SETTINGS, **current}, "plans": PLANS}
+    return {"settings": _settings(current), "plans": PLANS}
 
 
 @router.get("/export.csv")

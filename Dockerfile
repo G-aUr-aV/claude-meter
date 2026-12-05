@@ -11,7 +11,6 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && command -v setpriv
 
 COPY app ./app
-COPY scripts ./scripts
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint
 RUN chmod 0755 /usr/local/bin/entrypoint && mkdir -p /var/lib/claude-meter /data/claude/projects
 

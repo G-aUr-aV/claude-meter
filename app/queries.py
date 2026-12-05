@@ -18,7 +18,6 @@ from zoneinfo import ZoneInfo
 
 QUARTER = 900_000
 HOUR = 3_600_000
-BLOCK = 5 * HOUR
 COST_COLS = ("cost_input", "cost_output", "cost_cache_write", "cost_cache_read", "cost_tools")
 TYPE_LABELS = {"input": "Input", "output": "Output", "cache_write": "Cache write", "cache_read": "Cache read",
                "tools": "Web search"}
@@ -411,52 +410,92 @@ def heatmap(conn: sqlite3.Connection, f: Filters) -> dict[str, Any]:
             "calendar": {"days": days, "cost": [round(daily.get(d, 0.0), 6) for d in days]}}
 
 
-# --------------------------------------------------------------------------- 5-hour windows
+# --------------------------------------------------------------------------- plan limits
 
-def blocks(conn: sqlite3.Connection, f: Filters, days: int = 30) -> dict[str, Any]:
-    """Claude subscriptions meter usage in 5-hour windows that open with the first message.
-    Same rule as ccusage: a block starts at the hour of its first message and lasts 5 hours; a message
-    after the block ends (or after a 5h gap) opens the next one."""
-    now = now_ms()
-    fr = replace(f, start=now - days * 24 * HOUR - BLOCK, end=now + 1)
-    where, args = fr.where()
-    rows = conn.execute(
-        f"SELECT ts, cost, input + output + cache_write_5m + cache_write_1h + cache_read tokens, output, "
-        f"price_model, kind FROM messages WHERE {where} ORDER BY ts", args).fetchall()
+FIVE_HOUR = 5 * HOUR
+WEEK = 7 * 24 * HOUR
+TEN_MIN = 600_000
+LIMIT_SPANS = {"five_hour": FIVE_HOUR, "seven_day": WEEK, "seven_day_overage_included": WEEK}
+
+
+def windows(conn: sqlite3.Connection, f: Filters, start: int, end: int) -> list[dict[str, Any]]:
+    """Claude plans meter the whole account in 5-hour windows. A window opens with the first message after
+    the previous one ended, at that message's time rounded down to 10 minutes; that matches the resetsAt
+    Claude Code records when a request is refused. Project and model filters don't apply to an account."""
+    where, args = Filters(start=start, end=end, unlogged=f.unlogged).where()
     out: list[dict[str, Any]] = []
     cur: dict[str, Any] | None = None
-    for r in rows:
+    for r in conn.execute(f"SELECT ts, cost, kind, price_model FROM messages WHERE {where} ORDER BY ts", args):
         ts = r["ts"]
-        if cur is None or ts >= cur["start"] + BLOCK or ts - cur["last"] >= BLOCK:
-            cur = {"start": ts - ts % HOUR, "first": ts, "last": ts, "cost": 0.0, "tokens": 0, "output": 0,
-                   "messages": 0, "models": defaultdict(float)}
+        if cur is None or ts >= cur["end"]:
+            if r["kind"] != "logged":
+                continue  # estimated spend is placed mid-hour, so it can't say when a window opened
+            cur = {"start": ts - ts % TEN_MIN, "end": ts - ts % TEN_MIN + FIVE_HOUR, "first": ts, "last": ts,
+                   "cost": 0.0, "messages": 0, "models": defaultdict(float)}
             out.append(cur)
-        if r["kind"] == "logged":
-            cur["last"] = max(cur["last"], ts)
-            cur["messages"] += 1
         cur["cost"] += r["cost"] or 0
-        cur["tokens"] += r["tokens"] or 0
-        cur["output"] += r["output"] or 0
         cur["models"][r["price_model"] or "?"] += r["cost"] or 0
-    for b in out:
-        b["end"] = b["start"] + BLOCK
-        b["models"] = sorted(({"model": k, "label": model_label(k), "cost": v} for k, v in b["models"].items()),
-                             key=lambda x: -x["cost"])
-    active = None
-    if out and now < out[-1]["end"] and now - out[-1]["last"] < BLOCK:
-        b = out[-1]
-        mins = max((b["last"] - b["first"]) / 60000, 1.0)
-        rate = b["cost"] / mins  # $/min over the active span, as ccusage does
-        remaining = max(b["end"] - now, 0) / 60000
-        active = {**b, "burn_per_hour": rate * 60, "tokens_per_min": b["tokens"] / mins,
-                  "projected": b["cost"] + rate * remaining, "remaining_ms": b["end"] - now}
-    past = [b["cost"] for b in out[:-1] if b["cost"] > 0] if active else [b["cost"] for b in out if b["cost"] > 0]
-    stats = None
-    if past:
-        srt = sorted(past)
-        stats = {"count": len(past), "median": statistics.median(srt), "p90": srt[min(len(srt) - 1, int(len(srt) * 0.9))],
-                 "max": srt[-1]}
-    return {"blocks": out[-60:], "active": active, "stats": stats, "now": now}
+        if r["kind"] == "logged":
+            cur["last"] = ts
+            cur["messages"] += 1
+    return out
+
+
+def _calibrate(at_hits: list[float], past: list[float]) -> dict[str, Any]:
+    """The limit in API dollars: the median spend at the last five refusals, else a heavy (90th percentile)
+    past period when the account has never been refused."""
+    recent = [c for c in at_hits if c > 0][-5:]
+    if recent:
+        return {"limit": statistics.median(recent), "basis": "hits", "samples": len(recent)}
+    srt = sorted(c for c in past if c > 0)
+    if srt:
+        return {"limit": srt[min(len(srt) - 1, int(len(srt) * 0.9))], "basis": "heavy", "samples": len(srt)}
+    return {"limit": None, "basis": None, "samples": 0}
+
+
+def limits(conn: sqlite3.Connection, f: Filters, now: int | None = None) -> dict[str, Any]:
+    now = now if now is not None else now_ms()
+    kind = "" if f.unlogged else " AND kind = 'logged'"
+
+    def spent(a: int, b: int) -> float:  # inclusive of b: a refusal counts the spend up to that request
+        return conn.execute(f"SELECT COALESCE(SUM(cost), 0) FROM messages WHERE ts >= ? AND ts <= ?{kind}",
+                            (a, b)).fetchone()[0]
+
+    hits = [dict(r) for r in conn.execute("SELECT type, resets_at, ts FROM limit_hits ORDER BY ts")]
+    for h in hits:
+        span = LIMIT_SPANS.get(h["type"])
+        h["cost"] = spent(h["resets_at"] - span, h["ts"]) if span else None
+
+    wins = windows(conn, f, now - 30 * 24 * HOUR - FIVE_HOUR, now + 1)
+    cur = wins[-1] if wins and wins[-1]["end"] > now else None
+    five = _calibrate([h["cost"] for h in hits if h["type"] == "five_hour"], [w["cost"] for w in wins if w is not cur])
+    if cur:
+        elapsed = max(now - cur["start"], 15 * 60_000)
+        five.update(start=cur["start"], end=cur["end"], cost=cur["cost"], messages=cur["messages"],
+                    projected=cur["cost"] * FIVE_HOUR / elapsed,
+                    models=sorted(({"model": k, "label": model_label(k), "cost": v} for k, v in cur["models"].items()),
+                                  key=lambda x: -x["cost"]))
+    else:
+        five.update(start=None, end=None, cost=0.0, messages=0, projected=None, models=[])
+
+    # Weekly limits reset at a fixed time; the latest weekly refusal tells which.
+    weekly = [h for h in hits if h["type"] in ("seven_day", "seven_day_overage_included")]
+    if weekly:
+        anchor = weekly[-1]["resets_at"]
+        w0 = anchor + (now - anchor) // WEEK * WEEK
+    else:
+        w0 = now - WEEK
+    seven = _calibrate([h["cost"] for h in hits if h["type"] == "seven_day"],
+                       [spent(w0 - k * WEEK, w0 - (k - 1) * WEEK - 1) for k in range(1, 9)])
+    seven.update(start=w0, end=w0 + WEEK, resets_known=bool(weekly), cost=spent(w0, now))
+
+    burn = conn.execute("SELECT COALESCE(SUM(cost), 0) FROM messages WHERE kind = 'logged' AND ts > ? AND ts <= ?",
+                        (now - 15 * 60_000, now)).fetchone()[0] * 4
+    hit_times = [h["ts"] for h in hits if h["type"] == "five_hour"]
+    recent = [{"start": w["start"], "end": w["end"], "cost": w["cost"], "messages": w["messages"],
+               "hit": any(w["start"] <= t < w["end"] for t in hit_times)} for w in wins[-12:]]
+    return {"now": now, "burn_per_hour": burn, "five_hour": five, "seven_day": seven, "windows": recent,
+            "hits": hits[-20:]}
 
 
 # --------------------------------------------------------------------------- sessions

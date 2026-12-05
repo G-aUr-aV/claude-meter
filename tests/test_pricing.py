@@ -76,6 +76,20 @@ def test_unknown_model_is_unpriced(book):
     assert book.canonical("gpt-9") == "gpt-9"
 
 
+def test_fable_5_2_has_its_own_price_offline(book):
+    # Before it was listed, claude-fable-5-2 borrowed claude-fable-5's $10/$50 by prefix.
+    price = book.resolve("claude-fable-5-2")
+    assert (price.model, price.base.input, price.base.output) == ("claude-fable-5-2", 8, 40)
+    assert not book.estimated("claude-fable-5-2")
+
+
+def test_prefix_match_is_flagged_as_estimated(book):
+    assert book.resolve("claude-opus-5-5-preview").model == "claude-opus-5-5"
+    assert book.estimated("claude-opus-5-5-preview")
+    assert not book.estimated("claude-opus-5-5-20270101")  # a dated id is the same model
+    assert not book.estimated("gpt-9")
+
+
 def test_normalize_litellm_reads_tiers_and_multipliers():
     raw = {
         "claude-x-1": {

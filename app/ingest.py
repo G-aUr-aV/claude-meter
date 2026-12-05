@@ -42,6 +42,7 @@ SKIP_DIRS = {"tool-results", "memory", "scripts"}
 TS_RE = re.compile(rb'"timestamp":"([0-9T:.\-]+Z)"')
 TOKEN_COLS = ("input", "output", "cache_write_5m", "cache_write_1h", "cache_read", "web_search")
 RECONCILE_VERSION = 2  # 2: per app-process run (v1 reconciled per session and double-counted shared runs)
+INGEST_VERSION = 2  # 2: reads plan-limit refusals; files indexed before it are scanned once for them
 
 
 def parse_ts(value: Any) -> int | None:
@@ -136,23 +137,16 @@ def parts_from_assistant(d: dict[str, Any]) -> list[Part]:
         key = f"uuid:{d.get('uuid')}"
 
     # `usage.iterations` is the per-attempt billing record (fallbacks, advisor calls…). Use it when it
-    # holds more than the single attempt the top-level usage already describes.
-    groups: dict[str, Usage] = {}
-    iterations = usage.get("iterations") or []
-    if iterations and (len(iterations) > 1 or any(isinstance(it, dict) and it.get("model") for it in iterations)):
-        for it in iterations:
-            if not isinstance(it, dict):
-                continue
-            m = it.get("model") or model
-            add = usage_of(it)
-            g = groups.setdefault(m, Usage())
-            for f in fields(Usage):
-                setattr(g, f.name, getattr(g, f.name) + getattr(add, f.name))
-    if not groups:
-        groups[model] = usage_of(usage)
+    # holds more than the single attempt the top-level usage already describes. Each attempt is its own
+    # request and row, because a prompt-size tier applies per request, never to a sum of them.
+    iterations = [it for it in usage.get("iterations") or [] if isinstance(it, dict)]
+    if len(iterations) > 1 or any(it.get("model") for it in iterations):
+        attempts = [(it.get("model") or model, usage_of(it)) for it in iterations]
+    else:
+        attempts = [(model, usage_of(usage))]
     stu = usage.get("server_tool_use") or {}
-    primary = model if model in groups else next(iter(groups))
-    groups[primary].web_search = int(stu.get("web_search_requests") or 0)
+    primary = next((i for i, (m, _) in enumerate(attempts) if m == model), 0)
+    attempts[primary][1].web_search = int(stu.get("web_search_requests") or 0)
 
     common = dict(
         session_id=d.get("sessionId"), cwd=d.get("cwd"), git_branch=d.get("gitBranch"),
@@ -162,14 +156,25 @@ def parts_from_assistant(d: dict[str, Any]) -> list[Part]:
         mcp_server=d.get("attributionMcpServer"), effort=d.get("effort"), version=d.get("version"),
     )
     parts = []
-    for m, u in groups.items():
+    for i, (m, u) in enumerate(attempts):
         parts.append(Part(
-            key=key if m == primary else f"{key}:{m}", ts=ts, model=m, usage=u,
-            thinking=int((usage.get("output_tokens_details") or {}).get("thinking_tokens") or 0) if m == primary else 0,
-            web_fetch=int(stu.get("web_fetch_requests") or 0) if m == primary else 0,
+            key=key if i == primary else f"{key}:{i}", ts=ts, model=m, usage=u,
+            thinking=int((usage.get("output_tokens_details") or {}).get("thinking_tokens") or 0) if i == primary else 0,
+            web_fetch=int(stu.get("web_fetch_requests") or 0) if i == primary else 0,
             **common,
         ))
     return parts
+
+
+def limit_hit(d: dict[str, Any]) -> tuple[str, int, int, str | None] | None:
+    """A request refused at a plan limit: (limit type, window end ms, refusal ms, session)."""
+    q = d.get("quotaLimits")
+    if not isinstance(q, dict) or q.get("status") != "rejected" or not q.get("rateLimitType"):
+        return None
+    ts, resets = parse_ts(d.get("timestamp")), q.get("resetsAt")
+    if ts is None or not isinstance(resets, (int, float)):
+        return None
+    return str(q["rateLimitType"]), int(resets * 1000), ts, d.get("sessionId")
 
 
 def tool_uses_from_assistant(d: dict[str, Any]) -> list[tuple[str, str]]:
@@ -208,6 +213,7 @@ class Batch:
     parts: dict[str, Part] = field(default_factory=dict)
     tools: dict[str, tuple] = field(default_factory=dict)
     trackers: list[tuple] = field(default_factory=list)
+    limits: list[tuple] = field(default_factory=list)
     sessions: dict[str, dict[str, str]] = field(default_factory=dict)
     members: set[tuple[str, str]] = field(default_factory=set)
 
@@ -236,6 +242,7 @@ class Ingestor:
         self._prompted = {r[0] for r in self.conn.execute(
             "SELECT session_id FROM sessions WHERE first_prompt IS NOT NULL")}
         self.data_version = int(db.get_meta(self.conn, "data_version", 0))
+        self._limits_ready = db.get_meta(self.conn, "ingest_version") == INGEST_VERSION
         self.status: dict[str, Any] = {
             "state": "starting", "cycles": 0, "last_cycle_at": None, "last_cycle_ms": None,
             "files_changed": 0, "rows_changed": 0, "progress": None, "errors": [],
@@ -376,6 +383,7 @@ class Ingestor:
     def run_cycle(self) -> dict[str, Any]:
         with self.lock:
             t0 = time.time()
+            backfilled = 0 if self._limits_ready else self.backfill_limits()
             known = {r["path"]: dict(r) for r in self.conn.execute("SELECT * FROM files")}
             todo: list[tuple[Path, os.stat_result]] = []
             seen: set[str] = set()
@@ -420,7 +428,7 @@ class Ingestor:
                 self.resolve_owners(touched)
                 self.reconcile(touched)
                 self.assign_model_slots()
-            if rows or touched:
+            if rows or touched or backfilled:
                 self._bump()
             ms = int((time.time() - t0) * 1000)
             self.status.update(state="idle", progress=None, cycles=self.status["cycles"] + 1,
@@ -484,6 +492,10 @@ class Ingestor:
                 continue
             count += 1
             try:
+                if b'"quotaLimits"' in line and len(line) < MAX_META_LINE:
+                    hit = limit_hit(json.loads(line))
+                    if hit:
+                        batch.limits.append(hit)
                 if b'"assistant"' in line and b'"usage"' in line:
                     d = json.loads(line)
                     if d.get("type") == "assistant":
@@ -573,6 +585,8 @@ class Ingestor:
                                for t in batch.tools.values()])
             if batch.trackers:
                 c.executemany("INSERT OR IGNORE INTO tracker_snapshots VALUES (?,?,?,?,?,?,?,?)", batch.trackers)
+            if batch.limits:
+                changed += self._save_limits(batch.limits)
             for sid, info in batch.sessions.items():
                 c.execute("INSERT OR IGNORE INTO sessions(session_id) VALUES (?)", (sid,))
                 for col in ("title", "agent_name", "last_prompt"):
@@ -590,6 +604,37 @@ class Ingestor:
                 (path, st.st_ino, head, st.st_size, offset, st.st_mtime_ns, last_ts, lines,
                  (row or {}).get("first_seen") or now, now))
         return changed
+
+    def _save_limits(self, hits: list[tuple]) -> int:
+        return self.conn.executemany(
+            "INSERT INTO limit_hits VALUES (?,?,?,?) ON CONFLICT(type, resets_at) DO UPDATE SET ts = excluded.ts, "
+            "session_id = excluded.session_id WHERE excluded.ts < limit_hits.ts", hits).rowcount
+
+    def backfill_limits(self) -> int:
+        """Files indexed before INGEST_VERSION 2 were read without their limit refusals; read just those lines once."""
+        hits = []
+        for path, offset in self.conn.execute("SELECT path, offset FROM files WHERE missing = 0 AND offset > 0").fetchall():
+            try:
+                with open(path, "rb") as f:
+                    read = 0
+                    for line in f:
+                        read += len(line)
+                        if read > offset:
+                            break
+                        if b'"quotaLimits"' in line and len(line) < MAX_META_LINE:
+                            try:
+                                hit = limit_hit(json.loads(line))
+                            except ValueError:
+                                continue
+                            if hit:
+                                hits.append(hit)
+            except OSError as exc:
+                self._error(f"{path}: {exc}")
+        with self.conn:
+            n = self._save_limits(hits) if hits else 0
+            db.set_meta(self.conn, "ingest_version", INGEST_VERSION)
+        self._limits_ready = True
+        return n
 
     def _record(self, p: Part) -> dict[str, Any]:
         rec: dict[str, Any] = {

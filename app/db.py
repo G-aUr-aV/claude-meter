@@ -112,6 +112,16 @@ CREATE TABLE IF NOT EXISTS tracker_snapshots (
   lines_removed INTEGER,
   PRIMARY KEY (session_id, start_time, total_cost)
 );
+
+-- Requests Claude refused because a plan limit was reached (`quotaLimits` on rate-limit error lines).
+-- One row per limit window: `ts` is the first refusal, `resets_at` when the window ends.
+CREATE TABLE IF NOT EXISTS limit_hits (
+  type TEXT NOT NULL,
+  resets_at INTEGER NOT NULL,
+  ts INTEGER NOT NULL,
+  session_id TEXT,
+  PRIMARY KEY (type, resets_at)
+);
 """
 
 
