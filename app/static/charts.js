@@ -449,7 +449,7 @@ export function gauge(svg, value, limit, label) {
       const [x1, y1] = polar(cx, cy, r - (major ? 26 : 20), t);
       el('line', { class: `tick${major ? ' major' : ''}`, x1: x0, y1: y0, x2: x1, y2: y1 }, svg);
     }
-    text(svg, polar(cx, cy, r - 38, 0)[0], cy, '$0', 'lbl', 'start');
+    text(svg, cx - r - 12, cy + 4, '$0', 'lbl', 'end');  // outside the arc's start, clear of a needle resting near zero
     if (limit > 0) {
       const [lx, ly] = polar(cx, cy, r - 40, 1 / 1.25);
       text(svg, lx, ly + 4, 'limit', 'lbl', 'middle');

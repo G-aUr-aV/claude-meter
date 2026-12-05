@@ -1,14 +1,32 @@
 # Claude Meter
 
 A self-hosted dashboard that answers one question: **what would my Claude Code usage cost at Claude API prices?**
+It also shows how close you are to your plan's 5-hour and weekly limits.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.webp">
+  <img src="docs/images/overview-light.webp" alt="Claude Meter overview: spend on an odometer, a meter disc turning at the live burn rate, the last 24 hours by hour, per-model registers, and dials for the 5-hour and weekly limits" width="100%">
+</picture>
+
+<sub>Screenshots use invented demo data (`scripts/demo_data.py`).</sub>
 
 It reads Claude Code's transcripts (`~/.claude/projects/**/*.jsonl`), prices every API response with the current
-per-model rates, and keeps a local index so each pass reads only what was appended since the last one.
+per-model rates, and keeps a local index so each pass reads only what was appended since the last one. Everything
+stays on your machine.
+
+## Quick start
+
+Needs Docker and a machine where you use Claude Code.
 
 ```bash
+git clone https://github.com/G-aUr-aV/claude-meter.git
+cd claude-meter
 docker compose up -d --build
 open http://localhost:8787
 ```
+
+The first pass indexes every transcript once, then new lines show up within seconds. To stop it, run
+`docker compose down`; the index is kept in the `claude-meter_meter-data` volume.
 
 ## What you get
 
@@ -33,9 +51,25 @@ open http://localhost:8787
 - **Pricing & plan**: the live price table, a one-click refresh, and your plan/budget settings.
 - **System**: index health, checkpoints, sources, errors.
 
-Light and dark themes, works on a phone, no external requests from the browser. Chrome can install it as a desktop
-app (the install icon in the address bar); the app's Dock badge shows how much of the 5-hour limit is used, and its
-window says how to start the server when it isn't running.
+Light and dark themes, works on a phone, no external requests from the browser.
+
+<img src="docs/images/sessions-dark.webp" alt="Sessions list in the dark theme: each session's title, project, branch, subagents, duration, calls, models, tokens, cache hit rate and cost" width="100%">
+
+### Install it as an app
+
+Open http://localhost:8787 in Chrome and click the install icon in the address bar. The app gets its own window and
+Dock icon, and its badge shows how much of the current 5-hour limit you've used (36 means 36%). Right-click the icon
+for Sessions or Pricing. If the server is stopped, the window says how to start it.
+
+## Privacy and security
+
+- **Local only.** The port is bound to `127.0.0.1`, so other machines can't reach it. Requests with any other `Host`
+  header are refused, which stops web pages from reaching the API through DNS rebinding.
+- **Read-only transcripts.** `~/.claude/projects` is mounted read-only. The index is a SQLite file in a Docker volume.
+- **One outbound request.** The server fetches LiteLLM's public price table once a day (`PRICING_REFRESH_HOURS=0`
+  turns it off). The browser loads nothing from the internet, fonts included. There is no telemetry.
+- **Locked-down container.** Read-only root filesystem, no new privileges, all Linux capabilities dropped except the
+  three the entrypoint needs to hand the data folder to the owner of your transcripts, then the server runs as that user.
 
 ## How the numbers are computed
 

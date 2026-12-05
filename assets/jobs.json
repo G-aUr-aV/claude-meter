@@ -59,5 +59,41 @@
       "cm.theme": "\"light\""
     },
     "wait": 3000
+  },
+  {
+    "url": "http://localhost:8790/",
+    "out": "../docs/images/overview-light.webp",
+    "width": 1280,
+    "height": 900,
+    "scale": 2,
+    "quality": 82,
+    "localStorage": {
+      "cm.theme": "\"light\""
+    },
+    "wait": 3000
+  },
+  {
+    "url": "http://localhost:8790/",
+    "out": "../docs/images/overview-dark.webp",
+    "width": 1280,
+    "height": 900,
+    "scale": 2,
+    "quality": 82,
+    "localStorage": {
+      "cm.theme": "\"dark\""
+    },
+    "wait": 3000
+  },
+  {
+    "url": "http://localhost:8790/#sessions",
+    "out": "../docs/images/sessions-dark.webp",
+    "width": 1280,
+    "height": 760,
+    "scale": 2,
+    "quality": 82,
+    "localStorage": {
+      "cm.theme": "\"dark\""
+    },
+    "wait": 3000
   }
 ]
