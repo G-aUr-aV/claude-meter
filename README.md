@@ -1,5 +1,7 @@
 # Claude Meter
 
+[![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-4B32C3)](https://deepwiki.com/G-aUr-aV/claude-meter)
+
 A self-hosted dashboard that answers one question: **what would my Claude Code usage cost at Claude API prices?**
 It also shows how close you are to your plan's 5-hour and weekly limits.
 
